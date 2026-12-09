@@ -1,0 +1,23 @@
+# Release notes
+
+## 1.0.0
+
+- `signal.push_many(times, values)` and C-double sample buffers keep the SDK at
+  about 1.0 MS/s for 1,000 signals at 1 kHz; `push`/`push_at` still work.
+- Implements the extension side of Plotune extension contract version 2:
+  WebSocket server at `/plotune/v2`, subprotocol `plotune.extension.v2`, Origin
+  and token proofs, challenge/hello/welcome, requests and answers, limits,
+  cancel, pings, close codes, live signals, settings, files, sinks, binary
+  frames, the 20 ms batching, the 8 MiB window and the drop rule.
+- Adds method A (started by Desk, token in `PLOTUNE_EXTENSION_TOKEN`, start line,
+  stdin EOF) and method B (a token in the user's data folder with mode 0600,
+  `--new-token`, an address printed once).
+- Adds a conformance suite that plays the app side:
+  `plotune-conformance` / `python -m plotune_sdk.conformance`.
+- Adds the Sandbox example on SDK 1.0 (`examples/sandbox/`) and a minimal live
+  source in Rust without the SDK (`examples/rust-live/`).
+- **Breaking:** extensions written for contract version 1 are not supported.
+  There is no HTTP API, no Plotune Core registration, no tray icon and no
+  remote stream.  See [MIGRATION.md](MIGRATION.md).
+- Dependencies are now `websockets` and `platformdirs`; the FastAPI, uvicorn,
+  httpx, pydantic, Pillow, pystray, diskcache and aiohttp dependencies are gone.

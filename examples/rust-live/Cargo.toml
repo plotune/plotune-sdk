@@ -1,0 +1,17 @@
+[package]
+name = "plotune-rust-live"
+version = "1.0.0"
+edition = "2021"
+description = "A minimal Plotune extension in Rust: live signals only"
+license = "Apache-2.0"
+
+[dependencies]
+tungstenite = "0.26"
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+serde_json = "1"
+rand = "0.8"
+
+[profile.release]
+opt-level = 3
