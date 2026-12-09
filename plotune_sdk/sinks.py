@@ -28,13 +28,26 @@ class SinkSignal:
 
 
 @dataclass
+class Event:
+    """One conditional event on an events sink."""
+
+    sink: int
+    name: str
+    time: float
+    values: dict[str, float]
+    values_by_id: dict[int, float] = field(default_factory=dict)
+
+
+@dataclass
 class Sink:
     id: int
     epoch: float
     window: int
     signals: list[SinkSignal]
+    mode: str = "live"
     dropped: int = 0
     on_batch: Callable[[list[tuple[str, list[float], list[float]]]], Any] | None = None
+    on_event: Callable[[Event], Any] | None = None
     on_close: Callable[[], Any] | None = None
     failed: bool = False
 
@@ -75,10 +88,13 @@ class SinkRegistry:
         self.sinks.clear()
 
 
-def parse_open_request(request: dict[str, Any]) -> tuple[int, float, int, list[SinkSignal]]:
+def parse_open_request(request: dict[str, Any]) -> tuple[int, str, float, int, list[SinkSignal]]:
     sink_id = request.get("sink")
     if not isinstance(sink_id, int) or isinstance(sink_id, bool) or not (1 <= sink_id <= 0xFFFFFFFF):
         raise SinkError("bad_request", "sink is 1 to 2^32-1")
+    mode = request.get("mode", "live")
+    if mode not in ("live", "events"):
+        raise SinkError("bad_request", "mode is live or events")
     epoch = request.get("epoch")
     if not isinstance(epoch, (int, float)) or isinstance(epoch, bool) or not math.isfinite(float(epoch)):
         raise SinkError("bad_request", "epoch is a number")
@@ -114,4 +130,4 @@ def parse_open_request(request: dict[str, Any]) -> tuple[int, float, int, list[S
         parsed.append(
             SinkSignal(signal_id, definition["key"], definition["name"], definition["unit"], definition["kind"])
         )
-    return sink_id, float(epoch), window, parsed
+    return sink_id, mode, float(epoch), window, parsed

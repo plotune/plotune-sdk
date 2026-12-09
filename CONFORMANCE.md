@@ -57,6 +57,9 @@ means the extension could not be started.
 - `settings`: schema layout and field labels/types, values types, apply,
   wrong-type refusal, every button through `settings.action`.
 - `sinks`: open, a kind 4 frame, the `ack`, close.
+- `events`: an events sink opens, a valid `sink.event` is accepted, kind 4 on
+  it closes 4400, a name over 40 characters closes 4400, and an extension
+  without `events` refuses `"mode":"events"` with `not_supported`.
 - `files`: open with a synthetic file, file signal entries, a sample range
   (the fake app answers `file.read` with zeros).
 - One app at a time (second gets 4409) and `bye` (1000).

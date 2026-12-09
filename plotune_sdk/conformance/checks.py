@@ -89,6 +89,7 @@ async def run_all(target: Target) -> list[Result]:
         results.append(Result("text frame limit", "SKIP", "use --full"))
     await run("settings", _settings(target))
     await run("sinks", _sinks(target))
+    await run("events", _events(target))
     await run("files", _files(target))
     await run("one app", _one_app(target))
     await run("bye", _bye(target))
@@ -125,7 +126,10 @@ async def _handshake(target: Target) -> str:
         )
         features = welcome.get("features")
         _expect(isinstance(features, list), "features is a list")
-        _expect(all(feature in ("signals", "files", "sinks", "settings") for feature in features), "unknown feature")
+        _expect(
+            all(feature in ("signals", "files", "sinks", "settings", "events") for feature in features),
+            "unknown feature",
+        )
         _expect(len(features) == len(set(features)), "a feature is listed twice")
         _expect(isinstance(welcome.get("epoch"), (int, float)) and math.isfinite(welcome["epoch"]), "epoch is a number")
         _expect(target.token not in json.dumps(welcome), "the token is in welcome")
@@ -456,6 +460,94 @@ async def _sinks(target: Target) -> str:
         return "a kind 4 frame is acknowledged"
     finally:
         await _close(client)
+
+
+async def _events(target: Target) -> str:
+    signals = [{"id": 1, "key": "conformance/value", "name": "value", "unit": "", "kind": "number"}]
+    client = target.client()
+    try:
+        welcome = await client.connect()
+        if "events" not in welcome.get("features", []):
+            answer = await client.request(
+                "sink.open",
+                sink=1,
+                mode="events",
+                epoch=time.time(),
+                window=WINDOW_MIN,
+                signals=signals,
+            )
+            _expect(
+                answer.get("type") == "error" and answer.get("code") == "not_supported",
+                f"an extension without events answered {answer.get('code', answer.get('type'))}",
+            )
+            raise Skip("no events feature (events mode is refused)")
+        answer = await client.request(
+            "sink.open",
+            sink=1,
+            mode="events",
+            epoch=time.time(),
+            window=WINDOW_MIN,
+            signals=signals,
+        )
+        _expect(answer.get("type") == "ok", f"sink.open events answered {answer.get('code', answer.get('type'))}")
+        await client.send_notice(
+            "sink.event",
+            sink=1,
+            name="Overspeed",
+            time=time.time(),
+            values={"1": 1.5},
+        )
+        answer = await client.request("ping")
+        _expect(answer.get("type") == "ok", "the connection did not survive a sink.event")
+        answer = await client.request("sink.close", timeout=31, sink=1)
+        _expect(answer.get("type") == "ok", "sink.close of an events sink was not answered")
+    finally:
+        await _close(client)
+
+    # A kind 4 frame on an events sink is a broken protocol.
+    frame_client = target.client()
+    try:
+        await frame_client.connect()
+        answer = await frame_client.request(
+            "sink.open",
+            sink=2,
+            mode="events",
+            epoch=time.time(),
+            window=WINDOW_MIN,
+            signals=signals,
+        )
+        _expect(answer.get("type") == "ok", "the second events sink did not open")
+        await frame_client.send_raw_bytes(protocol.encode_sink(2, 1, 0, [(1, [0.0], [1.0])]))
+        code = await frame_client.wait_close(4)
+        _expect(code == 4400, f"kind 4 on an events sink closed {code}, not 4400")
+    finally:
+        await _close(frame_client)
+
+    # A name over 40 characters is a broken protocol too.
+    bad_client = target.client()
+    try:
+        await bad_client.connect()
+        answer = await bad_client.request(
+            "sink.open",
+            sink=3,
+            mode="events",
+            epoch=time.time(),
+            window=WINDOW_MIN,
+            signals=signals,
+        )
+        _expect(answer.get("type") == "ok", "the third events sink did not open")
+        await bad_client.send_notice(
+            "sink.event",
+            sink=3,
+            name="x" * 41,
+            time=time.time(),
+            values={"1": 1.0},
+        )
+        code = await bad_client.wait_close(4)
+        _expect(code == 4400, f"a long event name closed {code}, not 4400")
+    finally:
+        await _close(bad_client)
+    return "an event is accepted; kind 4 and a long name close 4400"
 
 
 async def _files(target: Target) -> str:

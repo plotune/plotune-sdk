@@ -12,6 +12,8 @@
 - Adds method A (started by Desk, token in `PLOTUNE_EXTENSION_TOKEN`, start line,
   stdin EOF) and method B (a token in the user's data folder with mode 0600,
   `--new-token`, an address printed once).
+- Adds `@runtime.on_event` for the optional `events` sink mode: `sink.open`
+  with `"mode":"events"` and `sink.event` notices, with no kind 4 frames.
 - Adds a conformance suite that plays the app side:
   `plotune-conformance` / `python -m plotune_sdk.conformance`.
 - Adds the Sandbox example on SDK 1.0 (`examples/sandbox/`) and a minimal live

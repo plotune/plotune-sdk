@@ -54,7 +54,7 @@ from plotune_sdk.files import (
 )
 from plotune_sdk.log import get_logger
 from plotune_sdk.signals import SampleBuffer, definition_message
-from plotune_sdk.sinks import Sink, SinkError, SinkRegistry, parse_open_request
+from plotune_sdk.sinks import Event, Sink, SinkError, SinkRegistry, parse_open_request
 
 logger = get_logger("plotune_server")
 
@@ -316,6 +316,8 @@ class Session:
             handle = message.get("file")
             if isinstance(handle, int) and "files" in self.features:
                 self.files.close(handle)
+        elif kind == "sink.event":
+            await self._on_sink_event(message)
         # Unknown notices are ignored.
 
     async def _on_request(self, message: dict[str, Any]) -> None:
@@ -502,12 +504,14 @@ class Session:
         if len(self.sinks.sinks) >= MAX_SINKS:
             raise RequestError("too_large", "At most 8 sinks are open")
         try:
-            sink_id, epoch, window, signals = parse_open_request(message)
+            sink_id, mode, epoch, window, signals = parse_open_request(message)
         except SinkError as exc:
             raise RequestError(exc.code, exc.message) from exc
+        if mode == "events" and "events" not in self.features:
+            raise RequestError("not_supported", "This extension does not offer events")
         if self.sinks.get(sink_id) is not None:
             raise RequestError("bad_request", "This sink is already open")
-        sink = Sink(sink_id, epoch, window, signals)
+        sink = Sink(sink_id, epoch, window, signals, mode)
         sink._session = self
         self.sinks.add(sink)
         self.last_sink_time = {key: value for key, value in self.last_sink_time.items() if key[0] != sink_id}
@@ -567,12 +571,65 @@ class Session:
             return
         await self._protocol_error()
 
+    async def _on_sink_event(self, message: dict[str, Any]) -> None:
+        if "events" not in self.features:
+            await self._protocol_error()
+            return
+        sink_id = message.get("sink")
+        if not _is_int(sink_id, 1, 0xFFFFFFFF):
+            await self._protocol_error()
+            return
+        sink = self.sinks.get(sink_id)
+        if sink is None or sink.mode != "events":
+            await self._protocol_error()
+            return
+        name = message.get("name")
+        if not isinstance(name, str) or len(name) > 40:
+            await self._protocol_error()
+            return
+        when = message.get("time")
+        if not _is_number(when):
+            await self._protocol_error()
+            return
+        raw_values = message.get("values")
+        if not isinstance(raw_values, dict):
+            await self._protocol_error()
+            return
+        values_by_id: dict[int, float] = {}
+        values: dict[str, float] = {}
+        for raw_id, raw_value in raw_values.items():
+            if not isinstance(raw_id, str):
+                await self._protocol_error()
+                return
+            try:
+                signal_id = int(raw_id)
+            except (TypeError, ValueError):
+                await self._protocol_error()
+                return
+            signal = sink.signal_by_id(signal_id)
+            if signal is None or not _is_number(raw_value):
+                await self._protocol_error()
+                return
+            values_by_id[signal_id] = float(raw_value)
+            values[signal.key] = float(raw_value)
+        event = Event(sink=sink_id, name=name, time=float(when), values=values, values_by_id=values_by_id)
+        handler = sink.on_event or self.runtime._event_handler
+        if handler is not None:
+            try:
+                await self.runtime._invoke(handler, (event,))
+            except Exception:
+                logger.exception("an event handler failed")
+                try:
+                    await sink.fail("The event handler failed")
+                except Exception:
+                    pass
+
     async def _on_sink_frame(self, frame: protocol.IncomingFrame) -> None:
         if "sinks" not in self.features:
             await self._protocol_error()
             return
         sink = self.sinks.get(frame.sink)
-        if sink is None:
+        if sink is None or sink.mode != "live":
             await self._protocol_error()
             return
         batch: list[tuple[str, list[float], list[float]]] = []

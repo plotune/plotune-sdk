@@ -12,10 +12,10 @@ for the changes from SDK 0.1.21 and [RELEASE-NOTES.md](RELEASE-NOTES.md).
 ## Install
 
 ```bash
-pip install websockets platformdirs
-# from this repository:
-pip install .
+pip install plotune-sdk
 ```
+
+Plotune Desk 1.x and extensions written for SDK 0.1.x need `pip install "plotune-sdk<1"`.
 
 The runtime dependencies are `websockets` (the WebSocket server) and
 `platformdirs` (the user's data folder).  Tests additionally use `pytest` and
@@ -205,6 +205,26 @@ def open_sink(sink):
 ```
 
 Batch values are in the sink's epoch; a non-finite value is a gap.
+
+### Events
+
+A sink can carry conditional events instead of samples.  The app opens it with
+`"mode":"events"`; the SDK announces the `events` feature when an event handler
+is registered (together with `sinks`).  No kind 4 frames arrive on such a sink.
+
+```python
+@runtime.on_event
+def log_event(event):
+    # event.sink, event.name, event.time (Unix seconds), event.values by signal key
+    print(event.name, event.time, event.values)
+```
+
+The app sends `sink.event` notices with a name of 1..40 characters, a Unix time
+and the values of the sink's signals at that time (keyed by the sink's signal
+ids on the wire; the SDK gives you `values` by signal key and
+`values_by_id`).  At most 50 events per second per sink; the app drops more.
+A `sink.on_event` set by an `@runtime.on_sink` handler takes precedence over
+the global `@runtime.on_event` handler.
 
 ## Connection methods
 

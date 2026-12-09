@@ -116,6 +116,14 @@ def open_sink(sink):
     sink.on_close = lambda: None
 
 
+EVENTS = []
+
+
+@runtime.on_event
+def on_event(event):
+    EVENTS.append(event)
+
+
 runtime.set_status("running")
 
 if __name__ == "__main__":

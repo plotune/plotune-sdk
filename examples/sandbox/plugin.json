@@ -4,8 +4,16 @@
   "name": "Sandbox",
   "version": "1.0.0",
   "author": "Plotune",
-  "run": ["python3", "main.py"],
+  "run": [
+    "python3",
+    "main.py"
+  ],
   "port": 43120,
-  "features": ["signals", "settings"],
+  "features": [
+    "signals",
+    "settings",
+    "sinks",
+    "events"
+  ],
   "fileFormats": []
 }

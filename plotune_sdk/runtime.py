@@ -92,6 +92,7 @@ class PlotuneRuntime:
         self._settings_action_handler: Callable[..., Any] | None = None
         self._file_handler: Callable[..., Any] | None = None
         self._sink_handler: Callable[..., Any] | None = None
+        self._event_handler: Callable[..., Any] | None = None
         self._connect_handler: Callable[..., Any] | None = None
 
         self._settings_values: dict[str, Any] = {}
@@ -165,12 +166,25 @@ class PlotuneRuntime:
     def on_sink(self, func: Callable[..., Any] | None = None):
         """Register the function that opens a sink.
 
-        It receives a :class:`~plotune_sdk.sinks.Sink`; set ``sink.on_batch``
-        and ``sink.on_close`` inside it.
+        It receives a :class:`~plotune_sdk.sinks.Sink`; set ``sink.on_batch``,
+        ``sink.on_event`` and ``sink.on_close`` inside it.
         """
 
         def decorator(handler):
             self._sink_handler = handler
+            return handler
+
+        return decorator(func) if func is not None else decorator
+
+    def on_event(self, func: Callable[..., Any] | None = None):
+        """Register the function that receives conditional events.
+
+        It receives a :class:`~plotune_sdk.sinks.Event` for every ``sink.event``
+        on an events sink.  A per-sink ``sink.on_event`` takes precedence.
+        """
+
+        def decorator(handler):
+            self._event_handler = handler
             return handler
 
         return decorator(func) if func is not None else decorator
@@ -336,8 +350,10 @@ class PlotuneRuntime:
             features.append("settings")
         if self._file_handler is not None:
             features.append("files")
-        if self._sink_handler is not None:
+        if self._sink_handler is not None or self._event_handler is not None:
             features.append("sinks")
+        if self._event_handler is not None:
+            features.append("events")
         return features
 
     def claim_session(self, session) -> bool:
@@ -584,15 +600,24 @@ class PlotuneRuntime:
 
     # --------------------------------------------------------------- sinks
     async def open_sink(self, sink: Sink) -> None:
-        if self._sink_handler is None:
+        if sink.mode == "events":
+            if self._event_handler is None and self._sink_handler is None:
+                raise SinkError("not_supported", "This extension has no events")
+        elif self._sink_handler is None:
             raise SinkError("not_supported", "This extension has no sinks")
+        if self._sink_handler is None:
+            return
         result = await self._invoke(self._sink_handler, (sink,))
         if result is None:
             return
         if callable(result):
-            sink.on_batch = result
-        elif hasattr(result, "on_batch"):
-            sink.on_batch = result.on_batch
+            if sink.mode == "events":
+                sink.on_event = result
+            else:
+                sink.on_batch = result
+        elif hasattr(result, "on_event") or hasattr(result, "on_batch"):
+            sink.on_batch = getattr(result, "on_batch", None)
+            sink.on_event = getattr(result, "on_event", None)
             sink.on_close = getattr(result, "on_close", sink.on_close)
         else:
             raise SinkError("bad_request", "The sink handler returned no handler")

@@ -62,7 +62,12 @@ jobs:
           echo "SYNCED_VERSION=$CLEAN_VERSION" >> $GITHUB_ENV
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --extra dev
+
+      - name: Test before publishing
+        run: |
+          uv run pytest -q
+          uv run python -m plotune_sdk.conformance --command "python tests/fixtures/extension.py"
 
       - name: Deploy to PYPI
         env:

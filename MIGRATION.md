@@ -77,6 +77,8 @@ speed.push(1500.0, time.time())
 `RemoteFile` that reads through the app; there is no path.  `@runtime.on_sink`
 receives the app's Route signals.  A v1 `/read-file` handler has no direct
 replacement; its format becomes a `FileRecording` of `@runtime.on_file`.
+`@runtime.on_event` receives the app's conditional events on an events sink;
+this is an optional addition to contract 2 and has no v1 equivalent.
 
 ## Manifest and start
 

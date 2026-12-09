@@ -12,7 +12,9 @@ import time
 from random_signal import AdvancedSignalGenerator, NoiseType, SignalConfig, SignalType
 
 from plotune_sdk import FormLayout, InvalidSettings, PlotuneRuntime
+from plotune_sdk.log import get_logger
 
+logger = get_logger("sandbox")
 runtime = PlotuneRuntime(ext_name="plotune-sandbox", persist_settings=True)
 
 SIGNALS: dict[str, AdvancedSignalGenerator] = {}
@@ -149,6 +151,23 @@ def action(values, button):
         runtime.set_status("idle")
         return values
     raise InvalidSettings({button: "No such button"})
+
+
+@runtime.on_sink
+def open_sink(sink):
+    if sink.mode == "events":
+        return
+
+    async def on_batch(batch):
+        logger.debug("live sink %s: %d blocks", sink.id, len(batch))
+
+    sink.on_batch = on_batch
+    sink.on_close = lambda: None
+
+
+@runtime.on_event
+def log_event(event):
+    logger.info("event %s at %.3f: %s", event.name, event.time, event.values)
 
 
 @runtime.on_connect

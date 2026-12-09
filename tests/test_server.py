@@ -229,3 +229,43 @@ async def test_cancel_of_a_slow_request_answers_cancelled():
 async def test_stdin_eof_ends_the_extension(extension):
     extension.stop()
     assert extension.process.returncode == 0
+
+
+@pytest.mark.asyncio
+async def test_events_sink_accepts_an_event_and_refuses_kind_4(extension):
+    app = client(extension)
+    try:
+        await app.connect()
+        answer = await app.request(
+            "sink.open",
+            sink=4,
+            mode="events",
+            epoch=time.time(),
+            window=WINDOW_MIN,
+            signals=[{"id": 1, "key": "route/value", "name": "value", "unit": "", "kind": "number"}],
+        )
+        assert answer["type"] == "ok"
+        await app.send_notice(
+            "sink.event",
+            sink=4,
+            name="Overspeed",
+            time=time.time(),
+            values={"1": 3550.0},
+        )
+        assert (await app.request("ping"))["type"] == "ok"
+        answer = await app.request("sink.close", timeout=31, sink=4)
+        assert answer["type"] == "ok"
+
+        answer = await app.request(
+            "sink.open",
+            sink=5,
+            mode="events",
+            epoch=time.time(),
+            window=WINDOW_MIN,
+            signals=[{"id": 1, "key": "route/value", "name": "value", "unit": "", "kind": "number"}],
+        )
+        assert answer["type"] == "ok"
+        await app.send_raw_bytes(protocol.encode_sink(5, 1, 0, [(1, [0.0], [1.0])]))
+        assert await app.wait_close(4) == 4400
+    finally:
+        await app.close()
