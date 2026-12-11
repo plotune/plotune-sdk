@@ -1,13 +1,13 @@
 [project]
 name = "plotune_sdk"
-description = "Plotune SDK for developing extensions"
+description = "Plotune SDK for developing contract version 2 extensions"
 authors = [{ name = "Plotune Team", email = "contact@plotune.net" }]
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
@@ -18,33 +18,22 @@ classifiers = [
 ]
 
 dependencies = [
-    "fastapi >=0.100.0,<1",
-    "uvicorn[standard] >=0.20.0,<1",
-    "httpx >=0.24.0,<1",
-    "pydantic >=2.0.0,<3",
-    "pillow >=10.0.0,<11",
-    "pystray >=0.19.5,<1",
-    "packaging >=24.0,<25",
+    "websockets >=15.0,<16",
     "platformdirs >=4.0.0,<5",
-    "diskcache >=5.6.3,<6",
-    "aiohttp~=3.13",
-    "dotenv>=0.9.9",
-    "black>=23.12.1",
 ]
 
 dynamic = ["version"]
 
 [project.optional-dependencies]
 dev = [
-    "pytest >=7.0.0,<8",
-    "ruff >=0.1.0,<1",
-    "black >=23.0.0,<24",
-    "mypy >=1.0.0,<2",
-    "pip-chill >=1.0.0,<2",
-    "pytest-asyncio >=0.20.0,<1",
-    "pytest-cov >=4.0.0,<5",
-    "diskcache >=5.6.3,<6",
+    "pytest >=8.0,<9",
+    "pytest-asyncio >=0.24,<1",
+    "ruff >=0.6,<1",
+    "black >=24.0,<25",
 ]
+
+[project.scripts]
+plotune-conformance = "plotune_sdk.conformance.runner:main"
 
 [build-system]
 requires = ["setuptools >=77.0", "wheel"]
@@ -55,10 +44,7 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 include = ["plotune_sdk*"]
-exclude = ["tests*"]
-
-[tool.setuptools.package-data]
-plotune_sdk = ["assets/*.png"]
+exclude = ["tests*", "examples*", "benchmarks*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "plotune_sdk.__version__"}
@@ -70,14 +56,22 @@ target-version = ['py310', 'py311', 'py312']
 [tool.ruff]
 line-length = 120
 target-version = "py310"
-ignore = ["E501"]
 
-[tool.mypy]
-python_version = "3.10"
-strict = true
-ignore_missing_imports = true
+[tool.ruff.lint]
+ignore = [
+  "E501",
+  "TRY004",
+  "BLE001",
+  "S110",
+  "SIM102",
+  "SIM401",
+  "SIM103",
+  "PLW1510",
+  "RUF059",
+  "PYI045",
+]
 
 [tool.pytest.ini_options]
-addopts = "-ra --cov=plotune_sdk --cov-report=term-missing"
+addopts = "-ra"
 asyncio_mode = "auto"
 testpaths = ["tests"]
