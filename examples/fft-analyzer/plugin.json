@@ -1,19 +1,17 @@
 {
   "contract": 2,
-  "id": "plotune-sandbox",
-  "name": "Sandbox",
+  "id": "plotune-fft",
+  "name": "FFT analyzer",
   "version": "1.0.0",
   "author": "Plotune",
   "run": [
-    "python3",
-    "main.py"
+    "target/release/plotune-fft-analyzer"
   ],
-  "port": 43120,
+  "port": 43123,
   "features": [
     "signals",
-    "settings",
     "sinks",
-    "events"
+    "panels"
   ],
   "fileFormats": []
 }

@@ -1,5 +1,14 @@
 # Release notes
 
+## TypeScript and Rust 2.0.5
+
+First releases of the TypeScript (`typescript/`, npm `plotune-sdk`) and Rust (`rust/`, crate `plotune-sdk`)
+SDKs with the same features as Python: signals, settings, files, sinks, events and
+panels.  Both pass the conformance suite, `--full` and the `panels.ndjson` replay.
+New examples: `examples/webhook-receiver/` (TypeScript) and `examples/fft-analyzer/`
+(Rust); `examples/sandbox/` and `examples/rust-live/` are removed.  The Python package
+does not change.
+
 ## 2.0.5
 
 The SDK now follows the Plotune project-wide release tag (Desk is at 2.0.4), so it

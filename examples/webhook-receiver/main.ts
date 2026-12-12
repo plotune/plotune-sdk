@@ -20,6 +20,15 @@ const routes = new Map<string, number>();
 let received = 0;
 let rejected = 0;
 let server: Server | null = null;
+let drawing: NodeJS.Timeout | null = null;
+
+/** The app draws a panel at most 5 times a second (contract 14.8): send the latest values at that pace. */
+function redraw(): void {
+  drawing ??= setTimeout(() => {
+    drawing = null;
+    panel.update({ values: snapshot() });
+  }, 200);
+}
 
 // ------------------------------------------------------------------ settings
 runtime.onSettings(() => {
@@ -139,7 +148,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     runtime.notify("auth", "Webhook rejected", `A request without the right secret came from ${request.socket.remoteAddress}`, {
       actions: [["dismiss", "Dismiss"]],
     });
-    panel.update({ values: snapshot() });
+    redraw();
     return reply(response, 401, { error: "wrong secret" });
   }
   const route = (new URL(request.url ?? "/", "http://x").pathname.replace(/^\/+|\/+$/g, "") || "hook").replaceAll("/", ".");
@@ -160,7 +169,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   received++;
   routes.delete(route);
   routes.set(route, (routes.get(route) ?? 0) + 1);
-  panel.update({ values: snapshot() });
+  redraw();
   reply(response, 200, { accepted });
 }
 
