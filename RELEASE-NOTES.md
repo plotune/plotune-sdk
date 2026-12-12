@@ -1,6 +1,9 @@
 # Release notes
 
-## 2.0.0
+## 2.0.5
+
+The SDK now follows the Plotune project-wide release tag (Desk is at 2.0.4), so it
+goes from 1.0.0 to 2.0.5; there are no SDK releases 2.0.0 to 2.0.4.
 
 - Panels (contract section 14): `runtime.panel(...)` declares a panel with
   pages, sections and the 14 components; `@panel.on_open`, `on_set`,

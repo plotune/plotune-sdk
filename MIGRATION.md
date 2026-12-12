@@ -1,8 +1,8 @@
 # Migration
 
-## From SDK 1.0 to 2.0
+## From SDK 1.0 to 2.0.5
 
-SDK 2.0 adds panels (contract section 14) and cleans up the 1.0 API.  The wire
+SDK 2.0.5 (the Plotune project-wide release tag) adds panels (contract section 14) and cleans up the 1.0 API.  The wire
 is the same contract version 2: an app that spoke to a 1.0 extension speaks to a
 2.0 extension unchanged.  Only Python source changes.  These are all the
 breaking changes:

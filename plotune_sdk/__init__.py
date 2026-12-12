@@ -1,6 +1,6 @@
 """Plotune SDK 2.0: the extension side of contract version 2, with panels."""
 
-__version__ = "2.0.0"
+__version__ = "2.0.5"
 from plotune_sdk.errors import InvalidSettings, Refused, RequestError
 from plotune_sdk.files import FileRecording, FileSignal, FormFile, RemoteFile
 from plotune_sdk.forms import FormLayout
