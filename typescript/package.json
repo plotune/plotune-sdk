@@ -1,0 +1,42 @@
+{
+  "name": "plotune-sdk",
+  "version": "2.0.5",
+  "description": "Plotune SDK for developing contract version 2 extensions (Node.js)",
+  "license": "Apache-2.0",
+  "author": "Plotune Team <contact@plotune.net>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/plotune/plotune-sdk.git",
+    "directory": "typescript"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "prepare": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/ws": "^8.18.0",
+    "typescript": "^5.9.0"
+  }
+}

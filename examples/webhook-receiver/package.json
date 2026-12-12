@@ -1,0 +1,8 @@
+{
+  "name": "plotune-webhook-receiver",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": { "start": "node main.ts" },
+  "dependencies": { "plotune-sdk": "file:../../typescript" }
+}

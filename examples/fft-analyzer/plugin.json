@@ -1,0 +1,17 @@
+{
+  "contract": 2,
+  "id": "plotune-fft",
+  "name": "FFT analyzer",
+  "version": "1.0.0",
+  "author": "Plotune",
+  "run": [
+    "target/release/plotune-fft-analyzer"
+  ],
+  "port": 43123,
+  "features": [
+    "signals",
+    "sinks",
+    "panels"
+  ],
+  "fileFormats": []
+}

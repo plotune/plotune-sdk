@@ -6,6 +6,10 @@ Bridge Web are the clients.  The contract defines every message; this SDK
 implements the extension side and gives an extension a small API for signals,
 settings, files, sinks and panels.
 
+The same SDK is also written for Node.js in [`typescript/`](typescript/README.md) and
+for Rust in [`rust/`](rust/README.md).  All three have the same features and pass
+the same conformance suite; this page describes the Python one.
+
 Version 1 of the contract is not supported.  See [MIGRATION.md](MIGRATION.md)
 for the changes from SDK 1.0 and 0.1.21, and [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
@@ -335,9 +339,11 @@ The suite is also an importable client: `plotune_sdk.conformance.AppClient`.
 
 ## Examples
 
-- `examples/sandbox/` — the Sandbox generator (signals and settings).
-- `examples/panels/` — a simulated motor with one panel, a zone and a warning.
-- `examples/rust-live/` — a minimal live source in Rust, no SDK.
+Each example is a different extension, one per language:
+
+- `examples/panels/` (Python) — a simulated motor with one panel, a zone and a warning.
+- `examples/webhook-receiver/` (TypeScript) — JSON posted to a local HTTP endpoint becomes live signals.
+- `examples/fft-analyzer/` (Rust) — the spectrum of a dropped or routed signal as live signals.
 - `benchmarks/e5_live.py` — the 1,000-signal measurement of assumption E5.
 
 ## License
