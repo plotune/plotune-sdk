@@ -19,7 +19,7 @@ class FakeWebSocket:
 
 @pytest.mark.asyncio
 async def test_the_sender_drops_old_samples_when_the_window_is_full():
-    runtime = PlotuneRuntime(ext_name="window-test")
+    runtime = PlotuneRuntime("window-test")
     signals = [runtime.signal(f"window/s{index}", group=["window"]) for index in range(20)]
     websocket = FakeWebSocket()
     session = Session(runtime, websocket, new_token())
@@ -48,7 +48,7 @@ async def test_the_sender_drops_old_samples_when_the_window_is_full():
 
 @pytest.mark.asyncio
 async def test_an_ack_releases_the_window():
-    runtime = PlotuneRuntime(ext_name="window-test")
+    runtime = PlotuneRuntime("window-test")
     signal = runtime.signal("window/one")
     websocket = FakeWebSocket()
     session = Session(runtime, websocket, new_token())

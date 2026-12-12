@@ -1,0 +1,29 @@
+{"from":"ext","message":{"type":"challenge","nonce":"AAECAwQFBgcICQoLDA0ODw"}}
+{"from":"app","message":{"type":"hello","id":1,"versions":[2],"app":{"name":"bridge-web","version":"1.4.0"},"window":8388608,"features":["panels"],"panels":{"components":["page","section","number","slider","switch","choice","text","button","link","value","indicator","meter","pie","zone"]},"nonce":"EBESExQVFhcYGRobHB0eHw","proof":"0Z-NPOuzpTp0nPSSwyvy77Zhp-f5DMdqrN6v7FTPANQ"}}
+{"from":"ext","message":{"type":"welcome","re":1,"version":2,"extension":{"id":"plotune-bench","name":"Lab bench","version":"1.0.0"},"features":["signals","sinks","panels"],"epoch":1796700000.25,"proof":"7vkOROxiFQMumDzd2CvRI_SsRh70R9hH4JpeU1MNndI"}}
+{"from":"ext","message":{"type":"signals","add":[{"id":1,"key":"motor/speed","name":"speed","group":["motor"],"unit":"rpm","kind":"number"}],"remove":[]}}
+{"from":"ext","message":{"type":"panels","panels":[{"key":"motor-tuning","title":"Motor tuning","description":"PID gains, speed target","icon":"gauge","rev":3}]}}
+{"from":"app","message":{"type":"panel.open","id":2,"panel":"motor-tuning","view":7}}
+{"from":"ext","message":{"type":"ok","re":2,"rev":3,"layout":[{"type":"page","label":"Tuning","columns":2,"items":[{"type":"section","label":"Gains","columns":2,"items":[{"type":"number","key":"kp","label":"Kp","min":0,"max":10,"step":0.01,"presets":[0.5,1]},{"type":"slider","key":"target","label":"Target speed","min":0,"max":3000,"step":10,"unit":"rpm","confirm":"none"},{"type":"switch","key":"enable","label":"Enable","confirm":"arm"},{"type":"choice","key":"mode","label":"Mode","options":[{"value":"pid","label":"PID"},{"value":"open","label":"Open loop"}]},{"type":"text","key":"note","label":"Note","maxLength":64}]},{"type":"section","label":"State","items":[{"type":"value","signal":"motor/speed","label":"Speed"},{"type":"indicator","key":"state","label":"State"},{"type":"meter","key":"load","label":"Load","min":0,"max":100},{"type":"pie","key":"time","label":"Time in mode"},{"type":"button","action":"clear","label":"Clear fault","confirm":"ask"},{"type":"link","label":"Bench console","url":"https://bench.example.com/"},{"type":"zone","key":"max-temp","label":"Max temperature","kinds":["number"],"count":1,"required":false}]}]}],"values":{"kp":0.8,"target":1200,"enable":false,"mode":"pid","note":"","state":{"tone":"good","text":"Run"},"load":42,"time":[{"label":"Auto","value":42},{"label":"Manual","value":8}]},"actions":{"clear":{"enabled":false,"reason":"No fault"}}}}
+{"from":"app","message":{"type":"subscribe","id":3,"signals":[1]}}
+{"from":"ext","message":{"type":"ok","re":3}}
+{"from":"ext","message":{"type":"panel.update","view":7,"values":{"load":47},"message":"Waiting for the board"}}
+{"from":"app","message":{"type":"panel.set","id":4,"view":7,"field":"kp","value":0.81}}
+{"from":"ext","message":{"type":"ok","re":4,"value":0.81}}
+{"from":"app","message":{"type":"panel.set","id":5,"view":7,"field":"mode","value":"open"}}
+{"from":"ext","message":{"type":"error","re":5,"code":"refused","message":"Motor must be stopped"}}
+{"from":"ext","message":{"type":"panel.update","view":7,"values":{"state":{"tone":"bad","text":"Fault"}},"actions":{"clear":{"enabled":true}},"message":null}}
+{"from":"app","message":{"type":"panel.action","id":6,"view":7,"action":"clear"}}
+{"from":"ext","message":{"type":"ok","re":6}}
+{"from":"app","message":{"type":"sink.open","id":7,"sink":1,"epoch":1796700000.0,"window":8388608,"zone":{"view":7,"key":"max-temp"},"signals":[{"id":1,"key":"zone:max-temp/1","name":"maxCellTemp","unit":"°C","kind":"number"}]}}
+{"from":"ext","message":{"type":"ok","re":7}}
+{"from":"ext","message":{"type":"notify","key":"bat","level":"warning","title":"Battery critical","text":"Battery at 18 % and falling.","actions":[{"key":"land","label":"Land now","confirm":"ask"}]}}
+{"from":"app","message":{"type":"notify.action","id":8,"key":"bat","action":"land"}}
+{"from":"ext","message":{"type":"ok","re":8}}
+{"from":"ext","message":{"type":"notify","key":"bat","clear":true}}
+{"from":"app","message":{"type":"sink.close","id":9,"sink":1}}
+{"from":"app","message":{"type":"panel.close","view":7}}
+{"from":"ext","message":{"type":"ok","re":9}}
+{"from":"app","message":{"type":"subscribe","id":10,"signals":[]}}
+{"from":"ext","message":{"type":"ok","re":10}}
+{"from":"app","message":{"type":"bye"}}

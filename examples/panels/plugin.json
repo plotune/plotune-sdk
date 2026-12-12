@@ -1,0 +1,18 @@
+{
+  "contract": 2,
+  "id": "plotune-motor-sim",
+  "name": "Motor simulator",
+  "version": "1.0.0",
+  "author": "Plotune",
+  "run": [
+    "python3",
+    "main.py"
+  ],
+  "port": 43121,
+  "features": [
+    "signals",
+    "sinks",
+    "panels"
+  ],
+  "fileFormats": []
+}

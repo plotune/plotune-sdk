@@ -28,3 +28,13 @@ class ProtocolViolation(Exception):
 class InvalidSettings(RequestError):
     def __init__(self, fields: dict[str, str]):
         super().__init__("invalid_settings", "The settings were not applied", fields)
+
+
+class Refused(RequestError):
+    """Raise from a panel or warning handler: understood, and not done now.
+
+    The app shows *message* (at most 120 characters) to the user.
+    """
+
+    def __init__(self, message: str):
+        super().__init__("refused", message)

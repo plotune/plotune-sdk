@@ -12,7 +12,7 @@ import time
 
 from plotune_sdk import FileRecording, FileSignal, FormLayout, InvalidSettings, PlotuneRuntime
 
-runtime = PlotuneRuntime(ext_name="plotune-conformance-fixture")
+runtime = PlotuneRuntime("plotune-conformance-fixture")
 
 speed = runtime.signal("motor/speed", name="speed", group=["motor"], unit="rpm", kind="number")
 temperature = runtime.signal("motor/temperature", name="temperature", group=["motor"], unit="C", kind="number")
@@ -51,12 +51,12 @@ async def _stream():
 
 
 @runtime.on_settings
-async def form(_data=None):
+async def form():
     if os.environ.get("PLOTUNE_TEST_SLOW_SETTINGS") == "1":
         await asyncio.sleep(5)
     layout = FormLayout()
     layout.add_tab("Connection").add_text("host", "Host", default="127.0.0.1").add_number(
-        "port", "Port", default=9000, min_val=1, max_val=65535
+        "port", "Port", default=9000, min=1, max=65535
     ).add_password("secret", "Secret")
     layout.add_tab("Options").add_combobox("mode", "Mode", options=["Slow", "Fast"], default="Fast").add_checkbox(
         "auto", "Auto", default=True

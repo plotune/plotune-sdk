@@ -34,6 +34,7 @@ Options:
 | `--token` | use a token instead of a new one |
 | `--full` | also send an 8 MiB text frame and a 4 MiB binary frame |
 | `--json` | machine-readable result |
+| `--replay FILE` | also play a contract transcript (`.ndjson`), e.g. `examples/panels.ndjson`; repeatable |
 
 Exit code 0 means every check passed or was skipped; 1 means a MUST failed; 2
 means the extension could not be started.
@@ -60,11 +61,27 @@ means the extension could not be started.
 - `events`: an events sink opens, a valid `sink.event` is accepted, kind 4 on
   it closes 4400, a name over 40 characters closes 4400, and an extension
   without `events` refuses `"mode":"events"` with `not_supported`.
+- `panels`: with `hello.features` the `panels` notice (keys, titles, `rev`), and
+  for every panel `panel.open` with a valid layout and values and the same `rev`,
+  `panel.set` on an unknown view (`not_found`), `panel.close`, and `panel.open`
+  of an unknown panel (`not_found`).  Without `hello.features`, `welcome` does
+  not list `panels` and no `panels` notice comes.  With only `page`, `section`
+  and `value` announced, an open panel uses nothing else.
 - `files`: open with a synthetic file, file signal entries, a sample range
   (the fake app answers `file.read` with zeros).
 - One app at a time (second gets 4409) and `bye` (1000).
 - The token is not in any app message, in stdout or in stderr.
 - stdin EOF ends the extension.
+
+## Transcripts
+
+`--replay FILE` plays a transcript of the contract (`{"from":"app"|"ext","message":{...}}`
+per line).  The handshake follows the transcript's `hello` with new nonces; then
+every app message is sent as written and every extension message must arrive
+with exactly that content.  An extension message may arrive before the app
+message it follows, and `status` and `ack` may come at any time.  The extension
+must behave as the transcript's extension does (`tests/fixtures/panels_bench.py`
+does so for `panels.ndjson`).
 
 ## What it cannot check
 

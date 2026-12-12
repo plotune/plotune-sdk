@@ -32,7 +32,7 @@ from plotune_sdk.contract import (
     KIND_SINK,
     MAX_FILES,
     MAX_OPEN_REQUESTS,
-    MAX_SINKS,
+    MAX_SINKS_PANELS,
     MESSAGE_MAX,
     REQUEST_TIMEOUT,
     REQUEST_TIMEOUT_LONG,
@@ -42,7 +42,7 @@ from plotune_sdk.contract import (
     WINDOW_MIN,
 )
 from plotune_sdk.crypto import is_nonce, new_nonce, proof, proof_matches
-from plotune_sdk.errors import ProtocolViolation, RequestError
+from plotune_sdk.errors import ProtocolViolation, Refused, RequestError
 from plotune_sdk.files import (
     FileError,
     FileRegistry,
@@ -53,6 +53,7 @@ from plotune_sdk.files import (
     describe,
 )
 from plotune_sdk.log import get_logger
+from plotune_sdk.panels import View, check_input, check_value
 from plotune_sdk.signals import SampleBuffer, definition_message
 from plotune_sdk.sinks import Event, Sink, SinkError, SinkRegistry, parse_open_request
 
@@ -68,6 +69,10 @@ _KNOWN_REQUESTS = {
     "file.samples": "files",
     "sink.open": "sinks",
     "sink.close": "sinks",
+    "panel.open": "panels",
+    "panel.set": "panels",
+    "panel.action": "panels",
+    "notify.action": "panels",
 }
 
 _REQUEST_TIMEOUTS = {
@@ -77,6 +82,9 @@ _REQUEST_TIMEOUTS = {
     "file.open": REQUEST_TIMEOUT_LONG,
     "file.samples": REQUEST_TIMEOUT,
     "sink.close": REQUEST_TIMEOUT_LONG,
+    "panel.set": REQUEST_TIMEOUT_LONG,
+    "panel.action": REQUEST_TIMEOUT_LONG,
+    "notify.action": REQUEST_TIMEOUT_LONG,
 }
 
 
@@ -153,6 +161,14 @@ class Session:
         self.window = WINDOW_MIN
         self.app_name = ""
         self.features: list[str] = list(runtime.features)
+        # ``app_panels``: the app announced panels (settings may use switch,
+        # choice, slider).  ``panels``: both sides speak panels.
+        self.app_panels = False
+        self.panels = False
+        self.components: set[str] = set()
+        self.views: dict[int, View] = {}
+        self.used_views: set[int] = set()
+        self.notices: dict[str, dict[str, Any]] = {}
         self.extension_info: dict[str, Any] = dict(runtime.extension_info)
         self.epoch: float = runtime.epoch
 
@@ -196,6 +212,8 @@ class Session:
             return
         await self.runtime.connected(self)
         await self._sync_signals(force=True)
+        if self.panels:
+            await self._send_panels()
         await self._send_status()
         self.status_ready = True
         self.sender_task = asyncio.create_task(self._sender_loop())
@@ -236,6 +254,9 @@ class Session:
         self.sinks.clear()
         self.subscribed_keys.clear()
         self.backlog.clear()
+        for view in list(self.views.values()):
+            await self._close_view(view)
+        self.views.clear()
         if getattr(self.runtime, "_active_session", None) is self:
             self.runtime._active_session = None
 
@@ -269,6 +290,7 @@ class Session:
 
         self.app_name = hello["app"]["name"]
         self.window = max(int(hello["window"]), WINDOW_MIN)
+        self.agree_features(hello)
         if not self.runtime.claim_session(self):
             await self._close(CLOSE_BUSY)
             return False
@@ -286,6 +308,21 @@ class Session:
         await self._send_json(welcome)
         self.welcome_sent = True
         return True
+
+    def agree_features(self, hello: dict[str, Any]) -> None:
+        """Section 4.1 and 14.1: ``panels`` only when the app sent it."""
+        app_features = hello.get("features")
+        self.app_panels = isinstance(app_features, list) and "panels" in app_features
+        self.panels = self.app_panels and "panels" in self.features
+        if not self.panels:
+            self.features = [feature for feature in self.features if feature != "panels"]
+            return
+        panels = hello.get("panels")
+        components = panels.get("components") if isinstance(panels, dict) else None
+        self.components = {item for item in components or [] if isinstance(item, str)}
+        self.sinks.limit = MAX_SINKS_PANELS
+        if "sinks" not in self.features and any(panel.zones for panel in self.runtime.panels):
+            self.features.insert(self.features.index("panels"), "sinks")
 
     # --------------------------------------------------------- main input
     async def _on_text(self, raw: str) -> None:
@@ -318,6 +355,11 @@ class Session:
                 self.files.close(handle)
         elif kind == "sink.event":
             await self._on_sink_event(message)
+        elif kind == "panel.close":
+            view_id = message.get("view")
+            view = self.views.pop(view_id, None) if self.panels and _is_int(view_id, 1, 0xFFFFFFFF) else None
+            if view is not None:
+                await self._close_view(view)
         # Unknown notices are ignored.
 
     async def _on_request(self, message: dict[str, Any]) -> None:
@@ -421,6 +463,14 @@ class Session:
             await self._sink_open(message)
         elif kind == "sink.close":
             await self._sink_close(message)
+        elif kind == "panel.open":
+            await self._panel_open(message)
+        elif kind == "panel.set":
+            await self._panel_set(message)
+        elif kind == "panel.action":
+            await self._panel_action(message)
+        elif kind == "notify.action":
+            await self._notify_action(message)
         else:  # pragma: no cover - guarded by _KNOWN_REQUESTS
             raise RequestError("unknown_type", "This request is not known")
 
@@ -501,8 +551,8 @@ class Session:
     # ------------------------------------------------------------- sinks
     async def _sink_open(self, message: dict[str, Any]) -> None:
         request_id = message["id"]
-        if len(self.sinks.sinks) >= MAX_SINKS:
-            raise RequestError("too_large", "At most 8 sinks are open")
+        if len(self.sinks.sinks) >= self.sinks.limit:
+            raise RequestError("too_large", f"At most {self.sinks.limit} sinks are open")
         try:
             sink_id, mode, epoch, window, signals = parse_open_request(message)
         except SinkError as exc:
@@ -513,22 +563,53 @@ class Session:
             raise RequestError("bad_request", "This sink is already open")
         sink = Sink(sink_id, epoch, window, signals, mode)
         sink._session = self
+        if "zone" in message:
+            sink.view, sink.zone = self._zone_for(message["zone"], mode, signals)
+            sink.view.sinks[sink.zone] = sink
         self.sinks.add(sink)
         self.last_sink_time = {key: value for key, value in self.last_sink_time.items() if key[0] != sink_id}
         self.sink_last_seq.pop(sink_id, None)
         try:
             await self.runtime.open_sink(sink)
         except RequestError:
-            self.sinks.remove(sink_id)
+            self._forget_sink(sink)
             raise
+        except SinkError as exc:
+            self._forget_sink(sink)
+            raise RequestError(exc.code, exc.message) from exc
         except Exception as exc:
-            self.sinks.remove(sink_id)
+            self._forget_sink(sink)
             raise RequestError("internal", "The sink could not be opened") from exc
         try:
             await self._answer_ok(request_id)
         except BaseException:
-            self.sinks.remove(sink_id)
+            self._forget_sink(sink)
             raise
+
+    def _forget_sink(self, sink: Sink) -> None:
+        self.sinks.remove(sink.id)
+        if sink.view is not None and sink.view.sinks.get(sink.zone) is sink:
+            del sink.view.sinks[sink.zone]
+
+    def _zone_for(self, zone: Any, mode: str, signals) -> tuple[View, str]:
+        if not self.panels:
+            raise RequestError("bad_request", "zone needs panels")
+        if not isinstance(zone, dict) or not _is_int(zone.get("view"), 1, 0xFFFFFFFF):
+            raise RequestError("bad_request", "zone has a view and a key")
+        view = self.views.get(zone["view"])
+        if view is None:
+            raise RequestError("not_found", "No such view")
+        key = zone.get("key")
+        item = view.panel.zones.get(key) if isinstance(key, str) else None
+        if item is None:
+            raise RequestError("not_found", "No such zone")
+        if mode != "live":
+            raise RequestError("bad_request", "A zone sink is live")
+        if len(signals) > item["count"] or any(signal.kind not in item["kinds"] for signal in signals):
+            raise RequestError("bad_request", "The signals do not fit the zone")
+        if view.panel.zone_handler is None:
+            raise RequestError("not_supported", "This panel takes no signals")
+        return view, item["key"]
 
     async def _sink_close(self, message: dict[str, Any]) -> None:
         request_id = message["id"]
@@ -542,7 +623,7 @@ class Session:
         await self._answer_ok(request_id)
 
     async def _finish_sink(self, sink: Sink) -> None:
-        self.sinks.remove(sink.id)
+        self._forget_sink(sink)
         if sink.on_close is not None:
             try:
                 result = sink.on_close()
@@ -552,8 +633,159 @@ class Session:
                 logger.exception("a sink close handler failed")
 
     async def send_sink_failed(self, sink_id: int, message: str) -> None:
-        self.sinks.remove(sink_id)
+        sink = self.sinks.get(sink_id)
+        if sink is not None:
+            self._forget_sink(sink)
         await self._send_json({"type": "sink.failed", "sink": sink_id, "message": _clip(message, MESSAGE_MAX)})
+
+    # ------------------------------------------------------------ panels
+    async def _panel_open(self, message: dict[str, Any]) -> None:
+        request_id = message["id"]
+        key = message.get("panel")
+        view_id = message.get("view")
+        if not isinstance(key, str) or not _is_int(view_id, 1, 0xFFFFFFFF):
+            raise RequestError("bad_request", "panel and view are wrong")
+        panel = {panel.key: panel for panel in self.runtime.panels}.get(key)
+        if panel is None:
+            raise RequestError("not_found", "No such panel")
+        if view_id in self.used_views:
+            raise RequestError("bad_request", "This view is in use")
+        self.used_views.add(view_id)
+        view = View(panel, view_id, self)
+        missing = panel.components() - self.components
+        if missing:
+            # Section 14.1: say so instead of opening half working.
+            self.views[view_id] = view
+            view.closed = True
+            text = _clip("Needs a newer app: " + ", ".join(sorted(missing)), 64)
+            await self._answer_ok(
+                request_id, rev=panel.rev, layout=[{"type": "page", "items": []}], values={}, message=text
+            )
+            return
+        layout = panel.layout()
+        self.views[view_id] = view
+        view._opening = True
+        try:
+            if panel.open_handler is not None:
+                result = await self.runtime._invoke(panel.open_handler, (view,))
+                if isinstance(result, dict):
+                    for value_key, value in result.items():
+                        check_value(value_key, value)
+                    view.values.update(result)
+            fields: dict[str, Any] = {"rev": panel.rev, "layout": layout, "values": dict(view.values)}
+            if view.actions:
+                fields["actions"] = dict(view.actions)
+            if view.message is not None:
+                fields["message"] = view.message
+            await self._answer_ok(request_id, **fields)
+        except BaseException:
+            self.views.pop(view_id, None)
+            view.closed = True
+            raise
+        finally:
+            view._opening = False
+
+    def _open_view(self, message: dict[str, Any]) -> View:
+        if not _is_int(message.get("view"), 1, 0xFFFFFFFF):
+            raise RequestError("bad_request", "view is 1 to 2^32-1")
+        view = self.views.get(message["view"])
+        if view is None or view.closed:
+            raise RequestError("not_found", "No such view")
+        return view
+
+    async def _panel_set(self, message: dict[str, Any]) -> None:
+        view = self._open_view(message)
+        field = message.get("field")
+        item = view.panel.inputs.get(field) if isinstance(field, str) else None
+        if item is None:
+            raise RequestError("not_found", "No such field")
+        value = message.get("value")
+        try:
+            check_input(item, value)
+        except ValueError as exc:
+            raise RequestError("bad_request", str(exc)) from exc
+        result = value
+        if view.panel.set_handler is not None:
+            result = await self.runtime._invoke(view.panel.set_handler, (view, item["key"], value))
+            if result is None:
+                result = value
+        view.values[item["key"]] = result
+        await self._answer_ok(message["id"], value=result)
+
+    async def _panel_action(self, message: dict[str, Any]) -> None:
+        view = self._open_view(message)
+        action = message.get("action")
+        if not isinstance(action, str) or action not in view.panel.buttons:
+            raise RequestError("not_found", "No such button")
+        state = view.actions.get(action)
+        if state is not None and not state["enabled"]:
+            raise Refused(state.get("reason") or "Not available now")
+        if view.panel.action_handler is not None:
+            await self.runtime._invoke(view.panel.action_handler, (view, action))
+        await self._answer_ok(message["id"])
+
+    async def _notify_action(self, message: dict[str, Any]) -> None:
+        key, action = message.get("key"), message.get("action")
+        shown = self.notices.get(key) if isinstance(key, str) else None
+        if (
+            shown is None
+            or not isinstance(action, str)
+            or action not in [entry["key"] for entry in shown.get("actions", [])]
+        ):
+            raise RequestError("not_found", "No such warning action")
+        handler = self.runtime._notify_action_handler
+        if handler is not None:
+            await self.runtime._invoke(handler, (key, action))
+        await self._answer_ok(message["id"])
+
+    async def _close_view(self, view: View) -> None:
+        if view.closed:
+            return
+        view.closed = True
+        if view.panel.close_handler is not None:
+            try:
+                await self.runtime._invoke(view.panel.close_handler, (view,))
+            except Exception:
+                logger.exception("a panel close handler failed")
+
+    async def _send_panels(self) -> None:
+        await self._send_json({"type": "panels", "panels": [panel.summary() for panel in self.runtime.panels]})
+
+    async def send_panels(self) -> None:
+        if self.panels and self.welcome_sent and self.status_ready and not self.closed:
+            await self._send_panels()
+
+    async def send_notify(self, message: dict[str, Any]) -> None:
+        if not self.panels or not self.welcome_sent or self.closed:
+            return
+        if message.get("clear"):
+            self.notices.pop(message["key"], None)
+        else:
+            self.notices[message["key"]] = message
+        await self._send_json(message)
+
+    def send_soon(self, message: dict[str, Any]) -> None:
+        """Send *message* from any thread, after what is already queued."""
+        if self.closed:
+            return
+
+        async def send() -> None:
+            try:
+                await self._send_json(message)
+            except (ConnectionClosed, OSError):
+                pass
+
+        try:
+            asyncio.get_running_loop().create_task(send())
+            return
+        except RuntimeError:
+            pass
+        loop = self.runtime._loop
+        if loop is not None:
+            try:
+                loop.call_soon_threadsafe(lambda: asyncio.ensure_future(send()))
+            except RuntimeError:
+                pass
 
     async def _on_binary(self, raw: bytes) -> None:
         try:

@@ -74,7 +74,7 @@ def test_push_many_stores_arrays_and_drops_an_older_prefix():
         closed = False
         subscribed_keys = {"batch"}  # noqa: RUF012 - a test double
 
-    runtime = PlotuneRuntime(ext_name="batch-test")
+    runtime = PlotuneRuntime("batch-test")
     signal = runtime.signal("batch")
     runtime._active_session = Session()
     times = array("d", [1.0, 1.001, 1.002])
@@ -102,7 +102,7 @@ def test_push_many_refuses_a_time_that_goes_back_inside_the_batch():
         closed = False
         subscribed_keys = {"batch"}  # noqa: RUF012 - a test double
 
-    runtime = PlotuneRuntime(ext_name="batch-test")
+    runtime = PlotuneRuntime("batch-test")
     signal = runtime.signal("batch")
     runtime._active_session = Session()
     with pytest.raises(ValueError):
@@ -117,7 +117,7 @@ def test_push_many_accepts_numpy_arrays():
         closed = False
         subscribed_keys = {"batch"}  # noqa: RUF012 - a test double
 
-    runtime = PlotuneRuntime(ext_name="batch-test")
+    runtime = PlotuneRuntime("batch-test")
     signal = runtime.signal("batch")
     runtime._active_session = Session()
     times = numpy.array([1.0, 1.001, 1.002], dtype=numpy.float64)
