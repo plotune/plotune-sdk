@@ -1,0 +1,29 @@
+[package]
+name = "plotune-sdk"
+version = "2.0.5"
+edition = "2021"
+rust-version = "1.82"
+description = "Plotune SDK for developing contract version 2 extensions"
+license = "Apache-2.0"
+repository = "https://github.com/plotune/plotune-sdk"
+readme = "README.md"
+keywords = ["plotune", "extension", "telemetry", "signals"]
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "signal"] }
+tokio-tungstenite = "0.26"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+
+# Conformance fixtures, run by tests/conformance.rs.
+[[example]]
+name = "fixture-extension"
+path = "tests/fixtures/extension.rs"
+
+[[example]]
+name = "fixture-panels-bench"
+path = "tests/fixtures/panels_bench.rs"

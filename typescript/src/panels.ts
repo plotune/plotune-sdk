@@ -158,7 +158,7 @@ class Items {
 
   /** A drop target for the app's signals; they arrive on a sink (see panel.onZone). */
   addZone(key: string, label: string, options: { kinds?: SignalKind[]; count?: number; required?: boolean; span?: number } = {}): this {
-    const kinds = [...new Set(options.kinds ?? ["number"])];
+    const kinds = [...new Set<SignalKind>(options.kinds ?? ["number"])];
     if (!kinds.length || kinds.some((kind) => !SIGNAL_KINDS.includes(kind))) throw new Error("kinds are some of number, boolean, enum");
     const count = options.count ?? 1;
     if (!Number.isInteger(count) || count < 1 || count > 8) throw new Error("count is 1 to 8");

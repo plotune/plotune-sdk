@@ -28,7 +28,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/"
+    "test": "node --test \"test/*.test.ts\"",
+    "prepare": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "ws": "^8.18.0"
