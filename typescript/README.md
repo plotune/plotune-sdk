@@ -3,9 +3,7 @@
 The TypeScript SDK for **Plotune extensions, contract version 2**: the same features as the
 Python SDK (signals, settings, files, sinks, events, panels).  Node.js 22.18 or later.
 
-```bash
-npm install plotune-sdk
-```
+Not on npm yet: build it from this folder (`npm ci && npm run build`) and depend on the folder.
 
 ```ts
 import { FormLayout, PlotuneRuntime } from "plotune-sdk";

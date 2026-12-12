@@ -1,6 +1,6 @@
 {
   "name": "plotune-sdk",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "description": "Plotune SDK for developing contract version 2 extensions (Node.js)",
   "license": "Apache-2.0",
   "author": "Plotune Team <contact@plotune.net>",

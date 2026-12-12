@@ -1,6 +1,6 @@
 [package]
 name = "plotune-sdk"
-version = "2.0.5"
+version = "2.0.6"
 edition = "2021"
 rust-version = "1.82"
 description = "Plotune SDK for developing contract version 2 extensions"
