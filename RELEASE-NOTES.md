@@ -1,5 +1,30 @@
 # Release notes
 
+## 2.0.5
+
+The SDK now follows the Plotune project-wide release tag (Desk is at 2.0.4), so it
+goes from 1.0.0 to 2.0.5; there are no SDK releases 2.0.0 to 2.0.4.
+
+- Panels (contract section 14): `runtime.panel(...)` declares a panel with
+  pages, sections and the 14 components; `@panel.on_open`, `on_set`,
+  `on_action`, `on_close` and `on_zone` handle one view each.  `view.update` and
+  `panel.update` send only changed values, button states and the message.
+  `panels` is agreed through `hello.features`, components the app cannot draw
+  are reported, and the `panels` notice carries each panel's `rev`.
+- Signal zones: a `sink.open` with `zone` goes to the panel's zone handler; with
+  panels on both sides up to 64 sinks are open.
+- Warnings: `runtime.notify`, `runtime.clear_notify` and
+  `@runtime.on_notify_action`.  New error code `refused` (`Refused(message)`).
+- Settings may use `switch`, `choice` and `slider`; an app without panels gets
+  `checkbox`, `combobox` and `number`.
+- The conformance suite checks panels and plays contract transcripts with
+  `--replay` (`examples/panels.ndjson` passes).  New example: `examples/panels/`.
+- **Breaking:** the 1.0 API is cleaned up: `PlotuneRuntime(extension_id, name=,
+  version=)`, `add_number(min=, max=)`, `on_settings` takes no argument, and the
+  0.1.21 leftovers (`core_url`, `tray_icon`, `config`, `extension`,
+  `add_signal`, `AVAILABLE_PORT`, `plotune_sdk.src`, ignored form arguments) are
+  removed.  The wire is unchanged.  See [MIGRATION.md](MIGRATION.md).
+
 ## 1.0.0
 
 - `signal.push_many(times, values)` and C-double sample buffers keep the SDK at

@@ -50,6 +50,10 @@ class Sink:
     on_event: Callable[[Event], Any] | None = None
     on_close: Callable[[], Any] | None = None
     failed: bool = False
+    zone: str | None = None
+    """The zone key when this sink feeds a panel's signal zone (section 14.5)."""
+    view: Any = None
+    """The :class:`~plotune_sdk.panels.View` of a zone sink."""
 
     def signal_by_id(self, signal_id: int) -> SinkSignal | None:
         for signal in self.signals:
@@ -72,10 +76,11 @@ class Sink:
 class SinkRegistry:
     def __init__(self) -> None:
         self.sinks: dict[int, Sink] = {}
+        self.limit = MAX_SINKS
 
     def add(self, sink: Sink) -> None:
-        if len(self.sinks) >= MAX_SINKS:
-            raise SinkError("too_large", "At most 8 sinks are open")
+        if len(self.sinks) >= self.limit:
+            raise SinkError("too_large", f"At most {self.limit} sinks are open")
         self.sinks[sink.id] = sink
 
     def get(self, sink_id: int) -> Sink | None:

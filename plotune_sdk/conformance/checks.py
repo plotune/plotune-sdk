@@ -22,7 +22,9 @@ from plotune_sdk.conformance.client import AppClient, HandshakeError
 from plotune_sdk.contract import (
     BINARY_FRAME_MAX,
     CONTRACT_VERSION,
+    MAX_PANELS,
     MAX_SIGNALS,
+    PANEL_COMPONENTS,
     SIGNAL_KINDS,
     STATUS_STATES,
     SUBPROTOCOL,
@@ -30,6 +32,7 @@ from plotune_sdk.contract import (
     WINDOW_MIN,
 )
 from plotune_sdk.forms import validate_schema
+from plotune_sdk.panels import check_key, check_value, validate_layout
 
 
 @dataclass
@@ -90,6 +93,9 @@ async def run_all(target: Target) -> list[Result]:
     await run("settings", _settings(target))
     await run("sinks", _sinks(target))
     await run("events", _events(target))
+    await run("panels", _panels(target))
+    await run("panels need the app", _panels_need_the_app(target))
+    await run("panels with few components", _panels_few_components(target))
     await run("files", _files(target))
     await run("one app", _one_app(target))
     await run("bye", _bye(target))
@@ -128,6 +134,7 @@ async def _handshake(target: Target) -> str:
         _expect(isinstance(features, list), "features is a list")
         _expect(
             all(feature in ("signals", "files", "sinks", "settings", "events") for feature in features),
+            # ``panels`` only when the app sent it (section 14.1); this hello did not.
             "unknown feature",
         )
         _expect(len(features) == len(set(features)), "a feature is listed twice")
@@ -548,6 +555,97 @@ async def _events(target: Target) -> str:
     finally:
         await _close(bad_client)
     return "an event is accepted; kind 4 and a long name close 4400"
+
+
+def _panels_client(target: Target, components=PANEL_COMPONENTS) -> AppClient:
+    return target.client(features=["panels"], components=list(components))
+
+
+def _validate_panels_notice(message: dict[str, Any]) -> list[dict[str, Any]]:
+    panels = message.get("panels")
+    _expect(isinstance(panels, list) and len(panels) <= MAX_PANELS, "panels is a list of at most 32")
+    keys = set()
+    for entry in panels:
+        _expect(isinstance(entry, dict), "a panel entry is an object")
+        try:
+            check_key(entry.get("key"), "panel key")
+        except ValueError as exc:
+            raise Fail(str(exc)) from exc
+        _expect(entry["key"] not in keys, f"panel {entry['key']!r} is listed twice")
+        keys.add(entry["key"])
+        _expect(isinstance(entry.get("title"), str) and 1 <= len(entry["title"]) <= 40, "panel title length")
+        _expect(isinstance(entry.get("rev"), int) and 0 <= entry["rev"] <= 0xFFFFFFFF, "panel rev")
+        if "description" in entry:
+            _expect(isinstance(entry["description"], str) and len(entry["description"]) <= 64, "description length")
+    return panels
+
+
+async def _panels(target: Target) -> str:
+    client = _panels_client(target)
+    try:
+        welcome = await client.connect()
+        features = welcome.get("features", [])
+        if "panels" not in features:
+            raise Skip("no panels feature")
+        if "signals" in features:
+            await client.wait_notice("signals")
+        panels = _validate_panels_notice(await client.wait_notice("panels"))
+        view = 1
+        for entry in panels:
+            answer = await client.request("panel.open", panel=entry["key"], view=view)
+            _expect(answer.get("type") == "ok", f"panel.open {entry['key']} answered {answer.get('code')}")
+            _expect(answer.get("rev") == entry["rev"], f"panel {entry['key']}: rev differs from the panels notice")
+            try:
+                validate_layout(answer.get("layout"), PANEL_COMPONENTS)
+                for key, value in (answer.get("values") or {}).items():
+                    check_value(key, value)
+            except ValueError as exc:
+                raise Fail(f"panel {entry['key']}: {exc}") from exc
+            if answer.get("message") is not None:
+                _expect(isinstance(answer["message"], str) and len(answer["message"]) <= 64, "message length")
+            answer = await client.request("panel.set", view=view + 1000, field="x", value=1)
+            _expect(answer.get("code") == "not_found", "panel.set on an unknown view is not not_found")
+            await client.send_notice("panel.close", view=view)
+            view += 1
+        answer = await client.request("panel.open", panel="no-such-panel-x", view=view)
+        _expect(answer.get("code") == "not_found", "panel.open of an unknown panel is not not_found")
+        answer = await client.request("ping")
+        _expect(answer.get("type") == "ok", "the connection did not survive panel.close")
+        return f"{len(panels)} panels open and close"
+    finally:
+        await _close(client)
+
+
+async def _panels_need_the_app(target: Target) -> str:
+    client = target.client()
+    try:
+        welcome = await client.connect()
+        _expect("panels" not in welcome.get("features", []), "panels is listed although the app did not send it")
+        answer = await client.request("ping")
+        _expect(answer.get("type") == "ok", "ping failed")
+        _expect(not [m for m in client.received if m.get("type") == "panels"], "a panels notice without panels")
+        return "no panels without hello.features"
+    finally:
+        await _close(client)
+
+
+async def _panels_few_components(target: Target) -> str:
+    client = _panels_client(target, ["page", "section", "value"])
+    try:
+        welcome = await client.connect()
+        if "panels" not in welcome.get("features", []):
+            raise Skip("no panels feature")
+        panels = _validate_panels_notice(await client.wait_notice("panels"))
+        for view, entry in enumerate(panels, 1):
+            answer = await client.request("panel.open", panel=entry["key"], view=view)
+            _expect(answer.get("type") == "ok", f"panel.open {entry['key']} answered {answer.get('code')}")
+            try:
+                validate_layout(answer.get("layout"), ["page", "section", "value"])
+            except ValueError as exc:
+                raise Fail(f"panel {entry['key']}: {exc}") from exc
+        return "only listed components are used"
+    finally:
+        await _close(client)
 
 
 async def _files(target: Target) -> str:

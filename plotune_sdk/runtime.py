@@ -1,4 +1,4 @@
-"""The public API of plotune-sdk 1.0.
+"""The public API of plotune-sdk 2.0.
 
 An extension creates a :class:`PlotuneRuntime`, declares signals and handlers,
 and calls :meth:`PlotuneRuntime.start`.  Desk starts it with a token in the
@@ -25,6 +25,7 @@ from plotune_sdk.cli import Options, parse_args
 from plotune_sdk.contract import (
     CONTRACT_VERSION,
     FIELD_ERROR_MAX,
+    MAX_PANELS,
     MESSAGE_MAX,
     STATUS_STATES,
     WEBSOCKET_PATH,
@@ -32,8 +33,9 @@ from plotune_sdk.contract import (
 from plotune_sdk.crypto import is_token
 from plotune_sdk.errors import InvalidSettings, RequestError
 from plotune_sdk.files import FileError, FileRecording, FormFile, RemoteFile
-from plotune_sdk.forms import FormLayout, validate_schema
+from plotune_sdk.forms import FormLayout, downgrade_schema, validate_schema
 from plotune_sdk.log import get_logger
+from plotune_sdk.panels import Panel, notify_message
 from plotune_sdk.server import ExtensionServer
 from plotune_sdk.signals import Signal, SignalRegistry, validate_definition
 from plotune_sdk.sinks import Sink, SinkError
@@ -54,26 +56,24 @@ class PlotuneRuntime:
 
     def __init__(
         self,
-        ext_name: str = "default-extension",
-        core_url: str | None = None,
+        extension_id: str | None = None,
+        name: str | None = None,
+        version: str | None = None,
         host: str = "127.0.0.1",
         port: int | None = None,
-        config: dict | None = None,
-        tray_icon: bool = True,
         data_dir: os.PathLike | str | None = None,
-        extension: dict | None = None,
         persist_settings: bool = False,
     ):
-        # ``core_url`` and ``tray_icon`` are accepted so source written for
-        # SDK 0.1.21 still runs; contract version 2 has no core and no tray.
-        self.ext_name = ext_name
-        self.core_url = core_url
+        """*extension_id*, *name* and *version* default to ``plugin.json``."""
         self.host = host
         self.port = port
-        self.config = dict(config or {})
         self.data_dir = Path(data_dir) if data_dir is not None else None
         self.persist_settings = persist_settings
-        self._explicit_extension = dict(extension or {})
+        self._explicit_extension = {
+            key: value
+            for key, value in (("id", extension_id), ("name", name), ("version", version))
+            if value is not None
+        }
         self._manifest: dict | None = None
         self._manifest_path: Path | None = None
 
@@ -94,6 +94,8 @@ class PlotuneRuntime:
         self._sink_handler: Callable[..., Any] | None = None
         self._event_handler: Callable[..., Any] | None = None
         self._connect_handler: Callable[..., Any] | None = None
+        self._notify_action_handler: Callable[..., Any] | None = None
+        self._panels: dict[str, Panel] = {}
 
         self._settings_values: dict[str, Any] = {}
         self._settings_passwords: dict[str, str | None] = {}
@@ -113,9 +115,8 @@ class PlotuneRuntime:
     def on_settings(self, func: Callable[..., Any] | None = None):
         """Register the function that returns the settings form.
 
-        The function may return a :class:`FormLayout` or a schema dict.  It is
-        called with one argument (``None``) when it accepts one, so handlers
-        written for SDK 0.1.21 keep working.
+        The function takes no argument and returns a :class:`FormLayout` or a
+        schema dict.
         """
 
         def decorator(handler):
@@ -198,6 +199,77 @@ class PlotuneRuntime:
 
         return decorator(func) if func is not None else decorator
 
+    def on_notify_action(self, func: Callable[..., Any] | None = None):
+        """Register the function for a warning's action: ``func(key, action)``.
+
+        Raise :class:`~plotune_sdk.errors.Refused` when it is not done now.
+        """
+
+        def decorator(handler):
+            self._notify_action_handler = handler
+            return handler
+
+        return decorator(func) if func is not None else decorator
+
+    # -------------------------------------------------------------- panels
+    def panel(self, key: str, title: str, description: str | None = None, icon: str | None = None) -> Panel:
+        """Declare a panel and return it; add pages with :meth:`Panel.add_page`."""
+        panel = Panel(key, title, description, icon)
+        with self._lock:
+            if key in self._panels:
+                raise ValueError(f"panel {key!r} is already declared")
+            if len(self._panels) >= MAX_PANELS:
+                raise ValueError(f"at most {MAX_PANELS} panels")
+            panel._runtime = self
+            self._panels[key] = panel
+        self._panels_changed()
+        return panel
+
+    def remove_panel(self, key: str) -> None:
+        with self._lock:
+            panel = self._panels.pop(key, None)
+        if panel is not None:
+            panel._runtime = None
+            self._panels_changed()
+
+    @property
+    def panels(self) -> list[Panel]:
+        with self._lock:
+            return list(self._panels.values())
+
+    def _panels_changed(self) -> None:
+        self._call_session(lambda session: session.send_panels())
+
+    def notify(
+        self,
+        key: str,
+        title: str,
+        text: str,
+        level: str = "warning",
+        actions: Sequence[Any] | None = None,
+    ) -> None:
+        """Show a warning (section 14.7); a warning with the same *key* replaces it.
+
+        *actions* are ``(key, label)`` or ``(key, label, confirm)`` tuples.
+        Sent only to an app that announced panels.  Safe to call from any thread.
+        """
+        message = notify_message(key, title, text, level, actions)
+        self._call_session(lambda session: session.send_notify(message))
+
+    def clear_notify(self, key: str) -> None:
+        """Withdraw the warning *key*."""
+        self._call_session(lambda session: session.send_notify({"type": "notify", "key": key, "clear": True}))
+
+    def _call_session(self, action: Callable[[Any], Any]) -> None:
+        session = self._active_session
+        loop = self._loop
+        if session is None or loop is None:
+            return
+        try:
+            loop.call_soon_threadsafe(lambda: asyncio.ensure_future(action(session)))
+        except RuntimeError:
+            pass
+
     # ------------------------------------------------------------- signals
     def signal(
         self,
@@ -215,8 +287,6 @@ class PlotuneRuntime:
             signal._runtime = self
             self._signal_version += 1
             return signal
-
-    add_signal = signal
 
     def update_signal(self, key: str, **changes) -> Signal:
         """Change a signal; the app sees a remove and an add with the same key."""
@@ -330,11 +400,10 @@ class PlotuneRuntime:
     @property
     def extension_info(self) -> dict[str, str]:
         manifest = self._manifest or {}
-        config = self.config or {}
         explicit = self._explicit_extension
-        extension_id = explicit.get("id") or manifest.get("id") or config.get("id") or self.ext_name
-        name = explicit.get("name") or manifest.get("name") or config.get("name") or extension_id
-        version = explicit.get("version") or manifest.get("version") or config.get("version") or "1.0.0"
+        extension_id = explicit.get("id") or manifest.get("id")
+        name = explicit.get("name") or manifest.get("name") or extension_id
+        version = explicit.get("version") or manifest.get("version") or "1.0.0"
         if not isinstance(extension_id, str) or not _ID_RE.match(extension_id):
             raise ValueError("the extension id is 3 to 64 characters of a-z, 0-9 and -; " f"got {extension_id!r}")
         return {"id": extension_id, "name": str(name), "version": str(version)}
@@ -354,6 +423,8 @@ class PlotuneRuntime:
             features.append("sinks")
         if self._event_handler is not None:
             features.append("events")
+        if self._panels:
+            features.append("panels")
         return features
 
     def claim_session(self, session) -> bool:
@@ -371,10 +442,15 @@ class PlotuneRuntime:
         schema, fields = await self._schema(session)
         values = self._display_values(fields)
         self._remember(fields, values)
+        if not getattr(session, "app_panels", False):
+            schema = downgrade_schema(schema)
+            values = _choice_values_as_labels(fields, values)
         return schema, values
 
     async def apply_settings(self, incoming: dict[str, Any], session, button: str | None):
         schema, fields = await self._schema(session)
+        if not getattr(session, "app_panels", False):
+            incoming = _choice_labels_as_values(fields, incoming)
         if button is not None:
             if button not in self._button_keys or self._settings_action_handler is None:
                 raise RequestError("not_found", "No such button")
@@ -408,7 +484,7 @@ class PlotuneRuntime:
         handler = self._settings_schema_handler
         if handler is None:
             raise RequestError("not_supported", "This extension has no settings")
-        result = await self._invoke(handler, (None,))
+        result = await self._invoke(handler, ())
         if isinstance(result, FormLayout):
             schema = result.to_schema()
             fields = schema["fields"]
@@ -521,7 +597,7 @@ class PlotuneRuntime:
                     errors[key] = "Text"
                 elif definition.get("required") and not value:
                     errors[key] = "Required"
-            elif kind == "number":
+            elif kind in ("number", "slider"):
                 if not isinstance(value, (int, float)) or isinstance(value, bool):
                     errors[key] = "A number"
                 else:
@@ -529,9 +605,12 @@ class PlotuneRuntime:
                         errors[key] = f"At least {definition['min']}"
                     if "max" in definition and value > definition["max"]:
                         errors[key] = f"At most {definition['max']}"
-            elif kind == "checkbox":
+            elif kind in ("checkbox", "switch"):
                 if not isinstance(value, bool):
                     errors[key] = "On or off"
+            elif kind == "choice":
+                if value not in _option_values(definition):
+                    errors[key] = "Choose one"
             elif kind == "combobox":
                 options = definition.get("options") or []
                 if not isinstance(value, str) or value not in options:
@@ -600,14 +679,19 @@ class PlotuneRuntime:
 
     # --------------------------------------------------------------- sinks
     async def open_sink(self, sink: Sink) -> None:
-        if sink.mode == "events":
+        if sink.zone is not None:
+            handler, args = sink.view.panel.zone_handler, (sink.view, sink.zone, sink)
+        elif sink.mode == "events":
             if self._event_handler is None and self._sink_handler is None:
                 raise SinkError("not_supported", "This extension has no events")
-        elif self._sink_handler is None:
-            raise SinkError("not_supported", "This extension has no sinks")
-        if self._sink_handler is None:
+            handler, args = self._sink_handler, (sink,)
+        else:
+            if self._sink_handler is None:
+                raise SinkError("not_supported", "This extension has no sinks")
+            handler, args = self._sink_handler, (sink,)
+        if handler is None:
             return
-        result = await self._invoke(self._sink_handler, (sink,))
+        result = await self._invoke(handler, args)
         if result is None:
             return
         if callable(result):
@@ -792,12 +876,14 @@ def _read_manifest(path: Path) -> dict | None:
 
 def _default_for(definition: dict[str, Any]) -> Any:
     kind = definition["type"]
-    if kind == "number":
+    if kind in ("number", "slider"):
         if "min" in definition:
             return definition["min"]
         return 0
-    if kind == "checkbox":
+    if kind in ("checkbox", "switch"):
         return False
+    if kind == "choice":
+        return _option_values(definition)[0]
     if kind == "password":
         return False
     if kind == "file":
@@ -812,7 +898,7 @@ def _default_for(definition: dict[str, Any]) -> Any:
 
 def _normalize_value(value: Any, definition: dict[str, Any], default: Any) -> Any:
     kind = definition["type"]
-    if kind == "number":
+    if kind in ("number", "slider"):
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return value
         try:
@@ -821,8 +907,11 @@ def _normalize_value(value: Any, definition: dict[str, Any], default: Any) -> An
             return value
     if kind == "text":
         return "" if value is None else str(value)
-    if kind == "checkbox":
+    if kind in ("checkbox", "switch"):
         return bool(value)
+    if kind == "choice":
+        values = _option_values(definition)
+        return value if value in values else values[0]
     if kind == "file":
         if isinstance(value, dict) and isinstance(value.get("name"), str):
             return {"name": value["name"]}
@@ -835,3 +924,30 @@ def _normalize_value(value: Any, definition: dict[str, Any], default: Any) -> An
     if kind == "password":
         return bool(value)
     return value
+
+
+def _option_values(definition: dict[str, Any]) -> list[Any]:
+    return [option["value"] for option in definition.get("options") or []]
+
+
+def _choice_values_as_labels(fields: dict[str, dict[str, Any]], values: dict[str, Any]) -> dict[str, Any]:
+    """Values for an app without panels: a choice is sent as its label."""
+    result = dict(values)
+    for key, definition in fields.items():
+        if definition["type"] == "choice" and key in result:
+            for option in definition["options"]:
+                if option["value"] == result[key]:
+                    result[key] = option["label"]
+                    break
+    return result
+
+
+def _choice_labels_as_values(fields: dict[str, dict[str, Any]], values: dict[str, Any]) -> dict[str, Any]:
+    result = dict(values)
+    for key, definition in fields.items():
+        if definition["type"] == "choice" and key in result:
+            for option in definition["options"]:
+                if option["label"] == result[key]:
+                    result[key] = option["value"]
+                    break
+    return result

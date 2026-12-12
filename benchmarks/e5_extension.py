@@ -15,7 +15,7 @@ SIGNAL_COUNT = 1000
 SAMPLES_PER_FRAME = 20
 FRAME_SECONDS = 0.02
 
-runtime = PlotuneRuntime(ext_name="plotune-e5")
+runtime = PlotuneRuntime("plotune-e5")
 signals = [runtime.signal(f"e5/s{index:04d}", group=["e5"]) for index in range(SIGNAL_COUNT)]
 _started = False
 _PROFILE_PATH = os.environ.get("E5_PROFILE_OUT")

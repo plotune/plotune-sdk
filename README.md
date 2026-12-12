@@ -1,13 +1,13 @@
-# Plotune SDK 1.0
+# Plotune SDK 2.0
 
 The Python SDK for **Plotune extensions, contract version 2**.  An extension is
 a program that listens as a WebSocket server on `127.0.0.1`; Plotune Desk and
 Bridge Web are the clients.  The contract defines every message; this SDK
 implements the extension side and gives an extension a small API for signals,
-settings, files and sinks.
+settings, files, sinks and panels.
 
 Version 1 of the contract is not supported.  See [MIGRATION.md](MIGRATION.md)
-for the changes from SDK 0.1.21 and [RELEASE-NOTES.md](RELEASE-NOTES.md).
+for the changes from SDK 1.0 and 0.1.21, and [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
 ## Install
 
@@ -15,7 +15,8 @@ for the changes from SDK 0.1.21 and [RELEASE-NOTES.md](RELEASE-NOTES.md).
 pip install plotune-sdk
 ```
 
-Plotune Desk 1.x and extensions written for SDK 0.1.x need `pip install "plotune-sdk<1"`.
+Plotune Desk 1.x and extensions written for SDK 0.1.x need `pip install "plotune-sdk<1"`;
+extensions written for SDK 1.0 need `pip install "plotune-sdk<2"` or the changes in MIGRATION.md.
 
 The runtime dependencies are `websockets` (the WebSocket server) and
 `platformdirs` (the user's data folder).  Tests additionally use `pytest` and
@@ -29,7 +30,7 @@ import time
 
 from plotune_sdk import FormLayout, PlotuneRuntime
 
-runtime = PlotuneRuntime(ext_name="my-extension", persist_settings=True)
+runtime = PlotuneRuntime("my-extension", persist_settings=True)
 
 speed = runtime.signal("motor/speed", name="speed", group=["motor"], unit="rpm")
 
@@ -38,7 +39,7 @@ speed = runtime.signal("motor/speed", name="speed", group=["motor"], unit="rpm")
 def form():
     layout = FormLayout()
     layout.add_tab("Source").add_text("host", "Host", default="127.0.0.1").add_number(
-        "port", "Port", default=9000, min_val=1, max_val=65535
+        "port", "Port", default=9000, min=1, max=65535
     )
     return layout
 
@@ -130,7 +131,7 @@ from plotune_sdk import FormLayout, InvalidSettings
 def form():
     layout = FormLayout()
     layout.add_tab("Connection").add_text("host", "Host").add_number(
-        "port", "Port", default=9000, min_val=1, max_val=65535
+        "port", "Port", default=9000, min=1, max=65535
     ).add_password("secret", "Secret")
     layout.add_tab("Input").add_combobox("mode", "Mode", options=["Slow", "Fast"]).add_checkbox(
         "auto", "Auto", default=True
@@ -226,6 +227,70 @@ ids on the wire; the SDK gives you `values` by signal key and
 A `sink.on_event` set by an `@runtime.on_sink` handler takes precedence over
 the global `@runtime.on_event` handler.
 
+## Panels
+
+A panel is a live form that the extension describes and the app draws: pages,
+sections, inputs (`number`, `slider`, `switch`, `choice`, `text`), displays
+(`value`, `indicator`, `meter`, `pie`), buttons, links and signal zones.  The
+extension sends no markup; the app decides the layout.
+
+```python
+from plotune_sdk import PlotuneRuntime, Refused, indicator
+
+runtime = PlotuneRuntime("plotune-bench", name="Lab bench")
+runtime.signal("motor/speed", name="speed", unit="rpm")
+
+panel = runtime.panel("motor-tuning", "Motor tuning", icon="gauge")
+page = panel.add_page("Tuning", columns=2)
+page.add_section("Gains").add_number("kp", "Kp", default=0.8, min=0, max=10, step=0.01).add_choice(
+    "mode", "Mode", options=[("pid", "PID"), ("open", "Open loop")], default="pid"
+)
+page.add_section("State").add_value("Speed", signal="motor/speed").add_indicator("state", "State").add_button(
+    "clear", "Clear fault", confirm="ask"
+).add_zone("max-temp", "Max temperature", kinds=["number"])
+
+
+@panel.on_open
+def opened(view):  # one open copy of the panel; views never share values
+    view.update(actions={"clear": False})
+    return {"state": indicator("good", "Run")}
+
+
+@panel.on_set
+def changed(view, key, value):
+    if key == "mode" and motor_running():
+        raise Refused("Motor must be stopped")
+    return value  # the value now in effect
+
+
+@panel.on_action
+def pressed(view, action): ...
+
+
+@panel.on_zone
+def zone(view, key, sink):  # signals dropped on the zone arrive on a sink
+    sink.on_batch = lambda batch: ...
+```
+
+- `view.update(values=..., actions=..., message=...)` sends only what changed;
+  `panel.update(...)` does it for every open view.  Both are safe from any
+  thread.  `message=None` clears the message.
+- `on_close(view)` stops a view's work.  Views also end with the connection; the
+  app opens them again after a reconnect.
+- After changing the description, call `panel.changed()`: the `rev` goes up and
+  the app opens the panel again.
+- `runtime.notify(key, title, text, level="warning", actions=[("land", "Land now", "ask")])`
+  shows a warning, `runtime.clear_notify(key)` withdraws it, and
+  `@runtime.on_notify_action` receives `(key, action)`.
+- `panels` is listed in `welcome` only when the app announced it; a panel that
+  uses a component the app cannot draw opens empty with a short message.  With
+  panels, up to 64 sinks are open.
+- Settings forms may use `add_switch`, `add_choice` and `add_slider`.  Apps
+  without panels get a checkbox, a combobox (of the labels) and a number field;
+  the SDK converts the values back.
+
+`examples/panels/` is a complete extension with one panel.
+
 ## Connection methods
 
 **Method A, started by Desk.**  Desk reads `plugin.json`, starts `run` in the
@@ -264,12 +329,14 @@ python -m plotune_sdk.conformance --command "python main.py" --full
 
 It starts the extension the way Desk does, runs the checks and adds an exit code
 of 1 for a failed MUST.  Checks for a feature the extension does not advertise
-are skipped.  Use `--full` for the 8 MiB text and 4 MiB binary limit checks.  The
-suite is also an importable client: `plotune_sdk.conformance.AppClient`.
+are skipped.  Use `--full` for the 8 MiB text and 4 MiB binary limit checks, and
+`--replay FILE` to play a contract transcript such as `examples/panels.ndjson`.
+The suite is also an importable client: `plotune_sdk.conformance.AppClient`.
 
 ## Examples
 
-- `examples/sandbox/` — the Sandbox generator on SDK 1.0 (signals and settings).
+- `examples/sandbox/` — the Sandbox generator (signals and settings).
+- `examples/panels/` — a simulated motor with one panel, a zone and a warning.
 - `examples/rust-live/` — a minimal live source in Rust, no SDK.
 - `benchmarks/e5_live.py` — the 1,000-signal measurement of assumption E5.
 

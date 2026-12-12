@@ -25,6 +25,7 @@ import time
 from dataclasses import asdict
 
 from plotune_sdk.conformance.checks import Result, Target, run_all
+from plotune_sdk.conformance.replay import ReplayError, load, replay
 from plotune_sdk.crypto import new_token
 
 
@@ -120,7 +121,9 @@ class ExtensionProcess:
         return "".join(self.stdout_lines) + "".join(self.stderr_lines)
 
 
-async def run(target_command: list[str], origin: str, full: bool, token: str | None) -> tuple[list[Result], dict]:
+async def run(
+    target_command: list[str], origin: str, full: bool, token: str | None, replays: list[str] | None = None
+) -> tuple[list[Result], dict]:
     token = token or new_token()
     extension = ExtensionProcess(target_command, token)
     try:
@@ -132,6 +135,14 @@ async def run(target_command: list[str], origin: str, full: bool, token: str | N
             raise RuntimeError(f"the start line has no usable port: {port!r}")
         target = Target(url=f"ws://127.0.0.1:{port}/plotune/v2", token=token, origin=origin, full=full)
         results = await run_all(target)
+        for path in replays or []:
+            name = f"replay {os.path.basename(path)}"
+            try:
+                results.append(Result(name, "PASS", await replay(target, load(path))))
+            except ReplayError as exc:
+                results.append(Result(name, "FAIL", str(exc)))
+            except Exception as exc:
+                results.append(Result(name, "FAIL", f"{type(exc).__name__}: {exc}"))
         extension.close_stdin()
         exited = await asyncio.to_thread(extension.wait, 6)
         if exited:
@@ -156,13 +167,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--token", default=None, help="use this token instead of a new one")
     parser.add_argument("--full", action="store_true", help="also check the frame size limits")
     parser.add_argument("--json", action="store_true", dest="as_json")
+    parser.add_argument(
+        "--replay",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="also play a contract transcript (.ndjson), e.g. examples/panels.ndjson",
+    )
     args = parser.parse_args(argv)
     command = shlex.split(args.command)
     if not command:
         print("empty command", file=sys.stderr)
         return 2
     try:
-        results, start = asyncio.run(run(command, args.origin, args.full, args.token))
+        results, start = asyncio.run(run(command, args.origin, args.full, args.token, args.replay))
     except RuntimeError as exc:
         print(f"cannot start the extension: {exc}", file=sys.stderr)
         return 2

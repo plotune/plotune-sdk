@@ -28,6 +28,7 @@ MAX_OPEN_REQUESTS = 32
 MAX_FILES = 8
 MAX_FILE_READS = 8
 MAX_SINKS = 8
+MAX_SINKS_PANELS = 64
 MAX_FILE_SAMPLES = 250_000
 FILE_READ_MAX = 4 * 1024 * 1024
 
@@ -63,6 +64,7 @@ ERROR_CODES = (
     "too_many",
     "too_large",
     "invalid_settings",
+    "refused",
     "cancelled",
     "timeout",
     "internal",
@@ -75,3 +77,30 @@ GROUP_MAX = 8
 LABEL_MAX = 40
 MESSAGE_MAX = 120
 FIELD_ERROR_MAX = 60
+
+# Panels (section 14).
+PANEL_COMPONENTS = (
+    "page",
+    "section",
+    "number",
+    "slider",
+    "switch",
+    "choice",
+    "text",
+    "button",
+    "link",
+    "value",
+    "indicator",
+    "meter",
+    "pie",
+    "zone",
+)
+MAX_PANELS = 32
+PANEL_PAGES_MAX = 8
+PANEL_SECTIONS_MAX = 24
+PANEL_ITEMS_MAX = 200
+PANEL_DESCRIPTION_BYTES = 256 * 1024
+PANEL_TEXT_MAX = 64
+PANEL_TEXT_FIELD_MAX = 256
+NOTIFY_TEXT_MAX = 120
+NOTIFY_ACTIONS_MAX = 3

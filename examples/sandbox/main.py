@@ -1,4 +1,4 @@
-"""The Sandbox extension on SDK 1.0.
+"""The Sandbox extension on SDK 2.0.
 
 It generates live signals with configurable shape, noise and anomalies.  The
 settings form is the same shape as the sandbox of SDK 0.1.21.
@@ -15,7 +15,7 @@ from plotune_sdk import FormLayout, InvalidSettings, PlotuneRuntime
 from plotune_sdk.log import get_logger
 
 logger = get_logger("sandbox")
-runtime = PlotuneRuntime(ext_name="plotune-sandbox", persist_settings=True)
+runtime = PlotuneRuntime("plotune-sandbox", persist_settings=True)
 
 SIGNALS: dict[str, AdvancedSignalGenerator] = {}
 
@@ -80,14 +80,14 @@ def _new_generator(values) -> AdvancedSignalGenerator:
 
 
 @runtime.on_settings
-def form(_data=None):
+def form():
     layout = FormLayout()
     layout.add_tab("Basic").add_text("prefix", "Prefix", default=str(_default("prefix")), required=True).add_number(
         "num_signals",
         "Signals",
         default=int(_default("num_signals")),
-        min_val=1,
-        max_val=50,
+        min=1,
+        max=50,
         required=True,
     ).add_number("min_val", "Minimum", default=float(_default("min_val")), required=True).add_number(
         "max_val", "Maximum", default=float(_default("max_val")), required=True
@@ -99,29 +99,29 @@ def form(_data=None):
         "Type",
         options=[item.value for item in SignalType],
         default=_default("signal_type"),
-    ).add_number("frequency", "Frequency", default=float(_default("frequency")), min_val=0.01, max_val=100).add_number(
-        "amplitude", "Amplitude", default=float(_default("amplitude")), min_val=0, max_val=1000
+    ).add_number("frequency", "Frequency", default=float(_default("frequency")), min=0.01, max=100).add_number(
+        "amplitude", "Amplitude", default=float(_default("amplitude")), min=0, max=1000
     ).add_number(
-        "offset", "Offset", default=float(_default("offset")), min_val=-1000, max_val=1000
+        "offset", "Offset", default=float(_default("offset")), min=-1000, max=1000
     ).add_number(
-        "drift_rate", "Drift", default=float(_default("drift_rate")), min_val=-10, max_val=10
+        "drift_rate", "Drift", default=float(_default("drift_rate")), min=-10, max=10
     )
     layout.add_tab("Noise").add_combobox(
         "noise_type",
         "Noise",
         options=[item.value for item in NoiseType],
         default=_default("noise_type"),
-    ).add_number("noise_level", "Level", default=float(_default("noise_level")), min_val=0, max_val=100).add_number(
-        "anomaly_prob", "Anomaly rate", default=float(_default("anomaly_prob")), min_val=0, max_val=1
+    ).add_number("noise_level", "Level", default=float(_default("noise_level")), min=0, max=100).add_number(
+        "anomaly_prob", "Anomaly rate", default=float(_default("anomaly_prob")), min=0, max=1
     ).add_number(
-        "anomaly_mult", "Anomaly gain", default=float(_default("anomaly_mult")), min_val=1, max_val=20
+        "anomaly_mult", "Anomaly gain", default=float(_default("anomaly_mult")), min=1, max=20
     ).add_number(
-        "spike_prob", "Spike rate", default=float(_default("spike_prob")), min_val=0, max_val=1
+        "spike_prob", "Spike rate", default=float(_default("spike_prob")), min=0, max=1
     )
     layout.add_tab("Advanced").add_text(
         "custom_function", "Function", default=str(_default("custom_function"))
-    ).add_number("data_quality", "Quality", default=float(_default("data_quality")), min_val=0, max_val=1).add_number(
-        "missing_prob", "Missing rate", default=float(_default("missing_prob")), min_val=0, max_val=0.5
+    ).add_number("data_quality", "Quality", default=float(_default("data_quality")), min=0, max=1).add_number(
+        "missing_prob", "Missing rate", default=float(_default("missing_prob")), min=0, max=0.5
     ).add_checkbox(
         "enable_stats", "Stats", default=bool(_default("enable_stats"))
     )

@@ -41,6 +41,8 @@ class AppClient:
         window: int = WINDOW_MIN,
         proof_override: str | None = None,
         nonce: str | None = None,
+        features: Sequence[str] | None = None,
+        components: Sequence[str] | None = None,
     ):
         self.url = url
         self.token = token
@@ -50,6 +52,8 @@ class AppClient:
         self.window = window
         self.proof_override = proof_override
         self.nonce = nonce or new_nonce()
+        self.features = list(features) if features is not None else None
+        self.components = list(components) if components is not None else None
         self.ws = None
         self.welcome: dict[str, Any] | None = None
         self.challenge: dict[str, Any] | None = None
@@ -60,6 +64,8 @@ class AppClient:
         self.next_id = 1
         self.binary_frames: list[protocol.IncomingFrame] = []
         self.closed = False
+        # Every JSON message after welcome, in order (for transcripts).
+        self.received: list[dict[str, Any]] = []
 
     async def connect(self) -> dict[str, Any]:
         self.ws = await connect(
@@ -92,6 +98,10 @@ class AppClient:
             "app": {"name": self.app_name, "version": "1.0.0"},
             "window": self.window,
         }
+        if self.features is not None:
+            hello["features"] = self.features
+        if self.components is not None:
+            hello["panels"] = {"components": self.components}
         await self.ws.send(json.dumps(hello))
         try:
             raw = await asyncio.wait_for(self.ws.recv(), 5)
@@ -117,6 +127,8 @@ class AppClient:
                     message = _json(raw)
                     if not isinstance(message, dict):
                         continue
+                    self.received.append(message)
+                    self.notice_event.set()
                     if "re" in message and message.get("type") in ("ok", "error"):
                         future = self.answers.pop(message["re"], None)
                         if future is not None and not future.done():

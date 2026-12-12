@@ -24,7 +24,7 @@ class FakeWebSocket:
 
 
 def make_runtime(*, live=True, events=True):
-    runtime = PlotuneRuntime(ext_name="events-test")
+    runtime = PlotuneRuntime("events-test")
     seen = []
     if live:
 

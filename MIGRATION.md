@@ -1,10 +1,61 @@
-# Migration from SDK 0.1.21 to 1.0
+# Migration
+
+## From SDK 1.0 to 2.0.5
+
+SDK 2.0.5 (the Plotune project-wide release tag) adds panels (contract section 14) and cleans up the 1.0 API.  The wire
+is the same contract version 2: an app that spoke to a 1.0 extension speaks to a
+2.0 extension unchanged.  Only Python source changes.  These are all the
+breaking changes:
+
+| 1.0 | 2.0 | Why |
+|---|---|---|
+| `PlotuneRuntime(ext_name=..., config={...}, extension={...})` | `PlotuneRuntime(extension_id, name=..., version=...)`; each falls back to `plugin.json` | three ways to name the extension, and `ext_name` was really the id; an extension without an id now fails at start instead of being called `default-extension` |
+| `PlotuneRuntime(core_url=..., tray_icon=...)` accepted and ignored | removed | leftovers of SDK 0.1.21; contract 2 has no Core and no tray |
+| `add_number(..., min_val=..., max_val=...)` | `add_number(..., min=..., max=...)` | the contract's names, the same as `add_slider` and the panel inputs |
+| `add_number(default="100")` converted a string | a number only | contract 6: numbers are JSON numbers |
+| `add_checkbox(..., required=...)`, `add_button(..., action=...)` accepted and ignored | removed | contract 6 has neither; a silently ignored argument hides a mistake |
+| `@runtime.on_settings` called with one argument (`None`) | called with no argument: `def form():` | the argument only existed for 0.1.21 handlers |
+| `runtime.add_signal(...)` | `runtime.signal(...)` | one name for one call |
+| `from plotune_sdk import AVAILABLE_PORT` | `from plotune_sdk.utils import get_free_port` | `AVAILABLE_PORT` bound a socket at import time, and the port could be taken by the time it was used |
+| `plotune_sdk.src.runtime`, `plotune_sdk.src.forms`, `plotune_sdk.src.server` | `from plotune_sdk import PlotuneRuntime, FormLayout` | compatibility modules for 0.1.21 imports |
+
+A 1.0 extension usually needs only this:
+
+```python
+# 1.0
+runtime = PlotuneRuntime(ext_name="my-extension")
+layout.add_tab("Source").add_number("port", "Port", default=9000, min_val=1, max_val=65535)
+
+@runtime.on_settings
+def form(_data=None): ...
+
+# 2.0
+runtime = PlotuneRuntime("my-extension")
+layout.add_tab("Source").add_number("port", "Port", default=9000, min=1, max=65535)
+
+@runtime.on_settings
+def form(): ...
+```
+
+New in 2.0, nothing to change for it:
+
+- `runtime.panel(...)`, `Panel`, `View`, `Refused`, `indicator`: panels; see the
+  README.  `panels` is listed in `welcome` only when the app sent it in `hello`.
+- `runtime.notify`, `runtime.clear_notify`, `@runtime.on_notify_action`: warnings.
+- `FormLayout` `add_switch`, `add_choice`, `add_slider`.  Apps without panels
+  get `checkbox`, `combobox` and `number` instead; the SDK converts.
+- With panels on both sides, 64 sinks may be open instead of 8.
+- The error code `refused`, raised as `Refused(message)` from a panel or
+  warning handler.
+- `plotune-conformance --replay FILE` plays a contract transcript.
+
+## From SDK 0.1.21 to 1.0
 
 SDK 1.0 implements contract version 2.  Version 1 of the contract is gone: an
 extension of 0.1.21 does not run unchanged, and there is no compatibility mode.
 This document lists every change and why it was made.
 
-## The shape of an extension
+### The shape of an extension
 
 | 0.1.21 | 1.0 | Why |
 |---|---|---|
@@ -22,7 +73,7 @@ This document lists every change and why it was made.
 | `plotune_sdk.models` (pydantic), `CoreClient`, `Authenticator`, `get_cache`, `API_URL`, `STREAM_URL` | removed | all of them describe contract 1 or the Core |
 | `AVAILABLE_PORT` | kept | a free port helper is still useful for method B and for tests |
 
-## Forms
+### Forms
 
 The fluent builder is the one of 0.1.21: `FormLayout`, `add_tab`, `add_group`,
 `add_text`, `add_number`, `add_combobox`, `add_checkbox`, `add_file`,
@@ -48,7 +99,7 @@ The fluent builder is the one of 0.1.21: `FormLayout`, `add_tab`, `add_group`,
 with one argument (`None`) when the function accepts one, so a 0.1.21
 `generate_the_form(data)` function can be copied with its signature.
 
-## Signals and values
+### Signals and values
 
 0.1.21 had no signal list of its own: `/fetch-meta` returned names, and each
 name was streamed through a WebSocket that the Core opened.  In 1.0:
@@ -71,7 +122,7 @@ speed.push(1500.0, time.time())
 - Samples are batched by the SDK (20 ms by default).  An extension must not send
   frames itself.
 
-## Files and sinks
+### Files and sinks
 
 `files` and `sinks` are new in contract 2.  `@runtime.on_file` receives a
 `RemoteFile` that reads through the app; there is no path.  `@runtime.on_sink`
@@ -80,7 +131,7 @@ replacement; its format becomes a `FileRecording` of `@runtime.on_file`.
 `@runtime.on_event` receives the app's conditional events on an events sink;
 this is an optional addition to contract 2 and has no v1 equivalent.
 
-## Manifest and start
+### Manifest and start
 
 - `plugin.json` needs `"contract": 2`; a manifest without it is refused with a
   message that version 1 is not supported.
@@ -91,16 +142,16 @@ this is an optional addition to contract 2 and has no v1 equivalent.
 - Method B: without the environment token the extension keeps a token in its
   data folder (0600), prints the address once, and does not watch stdin.
 
-## What stayed the same
+### What stayed the same
 
 - The package name, `PlotuneRuntime`, `FormLayout` and the fluent form calls.
 - `AVAILABLE_PORT`.
 - The idea that a handler is a normal Python function and may be `async`.
 - `from plotune_sdk.src.runtime import PlotuneRuntime` and
   `from plotune_sdk.src.forms import FormLayout` still import through small
-  compatibility modules.
+  compatibility modules (removed in 2.0).
 
-## Assumption E6
+### Assumption E6
 
 E6 said "Handlers written for SDK 0.1.21 can move to a new SDK with few
 changes."  The result is **partly**: the runtime object and every form call

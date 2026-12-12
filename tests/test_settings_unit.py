@@ -6,14 +6,14 @@ from plotune_sdk.runtime import PlotuneRuntime
 
 
 def make_runtime():
-    runtime = PlotuneRuntime(ext_name="settings-test")
+    runtime = PlotuneRuntime("settings-test")
     applied = {}
 
     @runtime.on_settings
-    def form(_data=None):
+    def form():
         layout = FormLayout()
         layout.add_tab("Main").add_text("host", "Host", default="127.0.0.1", required=True).add_number(
-            "port", "Port", default=9000, min_val=1, max_val=65535
+            "port", "Port", default=9000, min=1, max=65535
         ).add_password("secret", "Secret").add_combobox("mode", "Mode", options=["A", "B"], default="A").add_checkbox(
             "auto", "Auto", default=True
         )
@@ -125,11 +125,11 @@ async def test_a_file_field_is_read_before_the_answer_and_kept_by_name():
         async def request_file_read(self, remote, offset, length):
             return b"ab"[:length]
 
-    runtime = PlotuneRuntime(ext_name="file-settings-test")
+    runtime = PlotuneRuntime("file-settings-test")
     read = {}
 
     @runtime.on_settings
-    def form(_data=None):
+    def form():
         layout = FormLayout()
         layout.add_tab("File").add_file("config", "Config", accept=["json"])
         return layout
