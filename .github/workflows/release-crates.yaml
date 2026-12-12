@@ -1,0 +1,87 @@
+name: Build and Release Plotune SDK (Rust)
+
+permissions:
+  contents: read
+  id-token: write
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Telegram Notify Start
+        run: |
+          TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+            -d chat_id="${{ secrets.TELEGRAM_CHAT_ID }}" \
+            -d parse_mode="Markdown" \
+            -d text="🚀 *Plotune SDK (Rust) Release Started*
+            Time: ${TIMESTAMP}
+            Repo: ${{ github.repository }}
+            Actor: ${{ github.actor }}"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python (conformance suite)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install conformance suite
+        run: pip install -e .
+
+      - name: Sync Version from Git Tag
+        run: |
+          LATEST_TAG=$(git describe --tags --abbrev=0)
+          echo "SYNCED_VERSION=${LATEST_TAG#v}" >> $GITHUB_ENV
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Set version
+        working-directory: rust
+        run: sed -i "0,/^version = .*/s//version = \"$SYNCED_VERSION\"/" Cargo.toml
+
+      - name: Test before publishing
+        working-directory: rust
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Deploy to crates.io
+        working-directory: rust
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --allow-dirty
+
+      - name: Telegram Notify Success
+        if: success()
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+            -d chat_id="${{ secrets.TELEGRAM_CHAT_ID }}" \
+            -d parse_mode="Markdown" \
+            -d text="✅ *Plotune SDK (Rust) Successfully Published*
+            Version: ${{ env.SYNCED_VERSION }}
+            Status: crates.io Release Completed"
+
+      - name: Telegram Notify Failure
+        if: failure()
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+            -d chat_id="${{ secrets.TELEGRAM_CHAT_ID }}" \
+            -d parse_mode="Markdown" \
+            -d text="❌ *Plotune SDK (Rust) Deployment Failed*
+            Version: ${{ env.SYNCED_VERSION }}
+            Check GitHub Actions logs for details."
