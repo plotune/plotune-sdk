@@ -1,19 +1,18 @@
 {
   "contract": 2,
-  "id": "plotune-sandbox",
-  "name": "Sandbox",
+  "id": "plotune-webhook",
+  "name": "Webhook receiver",
   "version": "1.0.0",
   "author": "Plotune",
   "run": [
-    "python3",
-    "main.py"
+    "node",
+    "main.ts"
   ],
-  "port": 43120,
+  "port": 43122,
   "features": [
     "signals",
     "settings",
-    "sinks",
-    "events"
+    "panels"
   ],
   "fileFormats": []
 }
