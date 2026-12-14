@@ -5,8 +5,7 @@
   "version": "1.0.0",
   "author": "Plotune",
   "run": [
-    "python3",
-    "main.py"
+    "./run.sh"
   ],
   "port": 43121,
   "features": [

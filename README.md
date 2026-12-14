@@ -22,6 +22,28 @@ pip install plotune-sdk
 Plotune Desk 1.x and extensions written for SDK 0.1.x need `pip install "plotune-sdk<1"`;
 extensions written for SDK 1.0 need `pip install "plotune-sdk<2"` or the changes in MIGRATION.md.
 
+### In the extension's folder (Arch, Debian, Ubuntu)
+
+A system Python that is marked externally managed (PEP 668) refuses
+`pip install`.  Make a virtual environment in the extension's folder instead:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install plotune-sdk
+```
+
+Desk does not take `.venv/bin/python` as the `run` command: it is a link to a
+program outside the folder.  Start it from a script in the folder, `run.sh`:
+
+```sh
+#!/bin/sh
+exec .venv/bin/python main.py
+```
+
+Make it executable (`chmod +x run.sh`) and set `"run": ["./run.sh"]` in
+`plugin.json`.  `examples/panels/` is set up this way.  On Windows, keep
+`"run": ["python", "main.py"]` with the SDK installed for that Python.
+
 The runtime dependencies are `websockets` (the WebSocket server) and
 `platformdirs` (the user's data folder).  Tests additionally use `pytest` and
 `pytest-asyncio`.
