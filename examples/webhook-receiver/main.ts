@@ -55,7 +55,7 @@ runtime.onSettingsApply(async (values) => {
 
 // --------------------------------------------------------------------- panel
 const panel = runtime.panel("receiver", "Webhook receiver", { description: "Requests and signals of the endpoint" });
-const page = panel.addPage();
+const page = panel.addPage("Receiver");
 page.addSection("Endpoint", { columns: 2 })
   .addIndicator("state", "State")
   .addValue("Address", { key: "address" })
@@ -64,7 +64,7 @@ page.addSection("Endpoint", { columns: 2 })
   .addValue("Signals", { key: "signals" })
   .addValue("Last route", { key: "last" });
 page.addSection("Routes").addPie("routes", "Requests by route", { span: 2 });
-page.addSection().addButton("reset", "Forget signals", { confirm: "ask" });
+page.addSection("Signals").addButton("reset", "Forget signals", { confirm: "ask" });
 
 panel.onOpen(() => snapshot());
 panel.onAction((_view, action) => {
