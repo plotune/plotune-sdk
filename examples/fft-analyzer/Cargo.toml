@@ -1,6 +1,6 @@
 [package]
 name = "plotune-fft-analyzer"
-version = "1.0.0"
+version = "2.0.7"
 edition = "2021"
 description = "A Plotune extension in Rust: the spectrum of a dropped signal as live signals"
 license = "Apache-2.0"

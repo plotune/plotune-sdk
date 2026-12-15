@@ -368,6 +368,27 @@ Each example is a different extension, one per language:
 - `examples/fft-analyzer/` (Rust) — the spectrum of a dropped or routed signal as live signals.
 - `benchmarks/e5_live.py` — the 1,000-signal measurement of assumption E5.
 
+### Marketplace packages
+
+The three examples are Plotune's first marketplace extensions (`plotune-motor-sim`, `plotune-webhook`,
+`plotune-fft`). `scripts/package-extensions.sh` builds them into `dist/extensions/`: one zip per platform with
+`plugin.json` at the root and everything `run` needs inside. The Rust one is a native program for Linux and
+Windows; the Python one carries the SDK and its dependencies beside `main.py` (needs Python 3.10+ on PATH); the
+TypeScript one carries them in `node_modules` (needs Node 22.18+ on PATH). Their version is the one in each
+`plugin.json`, on the shared Plotune tag line.
+
+Releasing them is done by hand, with no workflow:
+
+```bash
+scripts/package-extensions.sh
+git tag extensions-2.0.7 && git push origin extensions-2.0.7
+gh release create extensions-2.0.7 dist/extensions/*.zip --title "Extensions 2.0.7"
+```
+
+The tag starts with `extensions-`, not `v`, so it does not start the PyPI release. Then the catalog is updated
+in the Plotune repository with `products/bridge-web/scripts/extensions/publish.mjs plotune/plotune-sdk
+extensions-2.0.7`.
+
 ## License
 
 Apache 2.0.

@@ -1,5 +1,11 @@
 # Release notes
 
+## Extensions 2.0.7
+
+The three examples become Plotune's first marketplace extensions, released as zips on the GitHub release
+`extensions-2.0.7` (no PyPI release): `scripts/package-extensions.sh` builds them, see "Marketplace packages" in
+the README. Their versions go from 1.0.0 to 2.0.7. The SDK packages do not change.
+
 ## 2.0.6
 
 The TypeScript (`typescript/`) and Rust (`rust/`) SDKs, not yet on npm or crates.io, with the same features as Python: signals, settings, files, sinks, events and

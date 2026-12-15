@@ -151,7 +151,7 @@ fn main() -> std::io::Result<()> {
     let panel = runtime.panel("analyzer", "FFT analyzer", |p| {
         p.description("Spectrum of a dropped signal")
             .icon("waveform")
-            .page("")
+            .page("Analyzer")
             .section("Input")
             .columns(2)
             .zone("input", "Signal to analyze")
