@@ -13,7 +13,7 @@ import time
 
 from plotune_sdk import PlotuneRuntime, Refused, indicator
 
-runtime = PlotuneRuntime("plotune-motor-sim", name="Motor simulator", version="1.0.0")
+runtime = PlotuneRuntime("plotune-motor-sim", name="Motor simulator", version="2.0.7")
 speed = runtime.signal("motor/speed", name="speed", group=["motor"], unit="rpm")
 
 state = {"target": 1200.0, "enable": False, "mode": "pid", "limit": 80.0, "speed": 0.0}
