@@ -3,11 +3,9 @@
 The Rust SDK for **Plotune extensions, contract version 2**: the same features as the Python SDK
 (signals, settings, files, sinks, events, panels).
 
-Not on crates.io yet: depend on this repository.
-
 ```toml
 [dependencies]
-plotune-sdk = { git = "https://github.com/plotune/plotune-sdk" }
+plotune-sdk = "2"
 ```
 
 ```rust

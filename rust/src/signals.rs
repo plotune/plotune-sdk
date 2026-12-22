@@ -136,6 +136,7 @@ impl Pending {
     }
     pub fn took(&self, count: usize) {
         if count > 0 {
+            #[allow(deprecated)] // try_update needs a newer Rust than our rust-version
             let _ = self.total.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |t| Some(t.saturating_sub(count)));
         }
     }
