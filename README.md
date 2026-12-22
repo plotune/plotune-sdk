@@ -6,6 +6,10 @@ Bridge Web are the clients.  The contract defines every message; this SDK
 implements the extension side and gives an extension a small API for signals,
 settings, files, sinks and panels.
 
+The same SDK is also written for Node.js in [`typescript/`](typescript/README.md) and
+for Rust in [`rust/`](rust/README.md).  All three have the same features and pass
+the same conformance suite; this page describes the Python one.
+
 Version 1 of the contract is not supported.  See [MIGRATION.md](MIGRATION.md)
 for the changes from SDK 1.0 and 0.1.21, and [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
@@ -17,6 +21,28 @@ pip install plotune-sdk
 
 Plotune Desk 1.x and extensions written for SDK 0.1.x need `pip install "plotune-sdk<1"`;
 extensions written for SDK 1.0 need `pip install "plotune-sdk<2"` or the changes in MIGRATION.md.
+
+### In the extension's folder (Arch, Debian, Ubuntu)
+
+A system Python that is marked externally managed (PEP 668) refuses
+`pip install`.  Make a virtual environment in the extension's folder instead:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install plotune-sdk
+```
+
+Desk does not take `.venv/bin/python` as the `run` command: it is a link to a
+program outside the folder.  Start it from a script in the folder, `run.sh`:
+
+```sh
+#!/bin/sh
+exec .venv/bin/python main.py
+```
+
+Make it executable (`chmod +x run.sh`) and set `"run": ["./run.sh"]` in
+`plugin.json`.  `examples/panels/` is set up this way.  On Windows, keep
+`"run": ["python", "main.py"]` with the SDK installed for that Python.
 
 The runtime dependencies are `websockets` (the WebSocket server) and
 `platformdirs` (the user's data folder).  Tests additionally use `pytest` and
@@ -335,10 +361,33 @@ The suite is also an importable client: `plotune_sdk.conformance.AppClient`.
 
 ## Examples
 
-- `examples/sandbox/` — the Sandbox generator (signals and settings).
-- `examples/panels/` — a simulated motor with one panel, a zone and a warning.
-- `examples/rust-live/` — a minimal live source in Rust, no SDK.
+Each example is a different extension, one per language:
+
+- `examples/panels/` (Python) — a simulated motor with one panel, a zone and a warning.
+- `examples/webhook-receiver/` (TypeScript) — JSON posted to a local HTTP endpoint becomes live signals.
+- `examples/fft-analyzer/` (Rust) — the spectrum of a dropped or routed signal as live signals.
 - `benchmarks/e5_live.py` — the 1,000-signal measurement of assumption E5.
+
+### Marketplace packages
+
+The three examples are Plotune's first marketplace extensions (`plotune-motor-sim`, `plotune-webhook`,
+`plotune-fft`). `scripts/package-extensions.sh` builds them into `dist/extensions/`: one zip per platform with
+`plugin.json` at the root and everything `run` needs inside. The Rust one is a native program for Linux and
+Windows; the Python one carries the SDK and its dependencies beside `main.py` (needs Python 3.10+ on PATH); the
+TypeScript one carries them in `node_modules` (needs Node 22.18+ on PATH). Their version is the one in each
+`plugin.json`, on the shared Plotune tag line.
+
+Releasing them is done by hand, with no workflow:
+
+```bash
+scripts/package-extensions.sh
+git tag extensions-2.0.7 && git push origin extensions-2.0.7
+gh release create extensions-2.0.7 dist/extensions/*.zip --title "Extensions 2.0.7"
+```
+
+The tag starts with `extensions-`, not `v`, so it does not start the PyPI release. Then the catalog is updated
+in the Plotune repository with `products/bridge-web/scripts/extensions/publish.mjs plotune/plotune-sdk
+extensions-2.0.7`.
 
 ## License
 

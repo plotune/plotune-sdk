@@ -1,5 +1,19 @@
 # Release notes
 
+## Extensions 2.0.7
+
+The three examples become Plotune's first marketplace extensions, released as zips on the GitHub release
+`extensions-2.0.7` (no PyPI release): `scripts/package-extensions.sh` builds them, see "Marketplace packages" in
+the README. Their versions go from 1.0.0 to 2.0.7. The SDK packages do not change.
+
+## 2.0.6
+
+The TypeScript (`typescript/`) and Rust (`rust/`) SDKs, not yet on npm or crates.io, with the same features as Python: signals, settings, files, sinks, events and
+panels.  Both pass the conformance suite, `--full` and the `panels.ndjson` replay.
+New examples: `examples/webhook-receiver/` (TypeScript) and `examples/fft-analyzer/`
+(Rust); `examples/sandbox/` and `examples/rust-live/` are removed.  The Python package
+does not change.
+
 ## 2.0.5
 
 The SDK now follows the Plotune project-wide release tag (Desk is at 2.0.4), so it

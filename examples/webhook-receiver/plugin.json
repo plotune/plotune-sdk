@@ -1,0 +1,18 @@
+{
+  "contract": 2,
+  "id": "plotune-webhook",
+  "name": "Webhook receiver",
+  "version": "2.0.7",
+  "author": "Plotune",
+  "run": [
+    "node",
+    "main.ts"
+  ],
+  "port": 43122,
+  "features": [
+    "signals",
+    "settings",
+    "panels"
+  ],
+  "fileFormats": []
+}

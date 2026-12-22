@@ -2,11 +2,10 @@
   "contract": 2,
   "id": "plotune-motor-sim",
   "name": "Motor simulator",
-  "version": "1.0.0",
+  "version": "2.0.7",
   "author": "Plotune",
   "run": [
-    "python3",
-    "main.py"
+    "./run.sh"
   ],
   "port": 43121,
   "features": [
